@@ -27,7 +27,7 @@ and listed in `tests/.home/home/blocked.log`: file pickers, the game, other prog
 | `guard.py` | Runs the Workshop with outside calls refused. |
 | `run.py` | Runs them all and says what passed. |
 
-Options: `--quick` (one width, no long server checks), `--only ui` or `--only api`, `--widths 1366x768,1280x720`.
+Options: `--quick` (one width, no long server checks), `--only ui` or `--only api`, `--widths 1366x768,1280x720` (the default adds 2560x1080 and 3840x2160@1.5: `@` sets the Workshop's Size of everything).
 
 Add a page test by putting a script in `ui/` that returns what it found, and a line for it in `page_tests()` in
 `run.py` with a function that turns that into a list of problems.

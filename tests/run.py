@@ -3,7 +3,7 @@
     python tests/run.py              everything (about ten minutes once the game is learnt)
     python tests/run.py --quick      one window width, no long API checks
     python tests/run.py --only ui    just the page tests (or: api)
-    python tests/run.py --widths 1366x768,1280x720
+    python tests/run.py --widths 1366x768,1280x720,3840x2160@1.5   (@: the Workshop's Size of everything)
 
 Each check starts from a fresh page. The order matters for a few of them: the ones that need no mod open run
 first, then a test mod is made ("Tests <time>", in tests/.home) and the rest run with it open.
@@ -117,9 +117,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--only', choices=('ui', 'api'))
     ap.add_argument('--quick', action='store_true')
-    ap.add_argument('--widths', default='1280x900,1600x900,1366x768')
+    # (an ultrawide screen, and a 4K one at 100% in Windows with the Workshop's own size at 150%)
+    ap.add_argument('--widths', default='1280x900,1600x900,1366x768,2560x1080,3840x2160@1.5')
     a = ap.parse_args()
-    widths = [tuple(int(x) for x in w.split('x')) for w in a.widths.split(',')]
+    widths = []
+    for w in a.widths.split(','):
+        wh, _, z = w.partition('@')
+        widths.append(tuple(int(x) for x in wh.split('x')) + (float(z or 1),))
     if a.quick: widths = widths[:1]
     results = []
 
@@ -135,20 +139,20 @@ def main():
         try:
             def run_pages(mod):
                 for name, script, place, ws, judge in page_tests(widths, mod):
-                    for w, h in ws:
-                        br.page(srv.port, place, w, h)
+                    for w, h, z in ws:
+                        br.page(srv.port, place, w, h, size=z)
                         if place:
                             br.run(SETTLE)
                         r = br.run(js(script))
                         bad = [r['error']] if isinstance(r, dict) and 'error' in r and len(r) == 1 else judge(r or {})
-                        report('%s (%dx%d)' % (name, w, h), bad)
+                        report('%s (%dx%d%s)' % (name, w, h, '' if z == 1 else ' at %d%%' % round(z * 100)), bad)
 
             if br: run_pages(False)
             mod = 'Tests %s' % time.strftime('%m%d%H%M%S')      # (letters, digits and a space only: the checks work out script names from it)
             if a.only != 'api' or not a.quick:
                 srv.new_mod(mod)
             if a.only != 'ui' and not a.quick:
-                for script in ('quests_on_the_map.py', 'person_card.py'):
+                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py'):
                     p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                     fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]

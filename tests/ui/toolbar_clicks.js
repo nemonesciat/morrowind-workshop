@@ -8,6 +8,8 @@
   const press = async (el, ms = 350) => { const r = el.getBoundingClientRect(), o = {bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2};
     el.dispatchEvent(new MouseEvent('mousedown', o)); el.dispatchEvent(new MouseEvent('mouseup', o)); el.dispatchEvent(new MouseEvent('click', o)); await wait(ms); };
   const q = s => document.querySelector(s), open = () => [...document.querySelectorAll('#v3tools .v3viewmenu')].filter(m => m.style.display === 'block');
+  // (no windows over the view left from another check: the Classic mouse check opens the Health check over it)
+  if (typeof VW !== 'undefined') for (const v of Object.keys(VW.wins)) vwClose(v);
   try { localStorage.removeItem("ws-mouse"); } catch (e){} CF.mouse = ""; TB.float = false; TB.words = true; tbApply(); v3Tools(); await wait(400);
   const out = [...document.querySelectorAll('#v3tools .tb-over')].map(b => b.dataset.v3);
   ok('nothing under ⋯ (' + innerWidth + ' wide, ' + (W.ext ? 'outdoors' : 'indoors') + ')' + (out.length ? ': ' + out : ''), out.length === 0);

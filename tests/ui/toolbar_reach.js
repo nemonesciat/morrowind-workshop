@@ -4,6 +4,11 @@
   const wait = ms => new Promise(r => setTimeout(r, ms)), res = {};
   const hit = el => { if (!el || (!el.offsetParent && getComputedStyle(el).position !== 'fixed')) return false; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === el || el.contains(t) || t.contains(el)); };
+  // (no windows over the view left from another check: the Classic mouse check opens the Health check over it)
+  if (typeof VW !== 'undefined') for (const v of Object.keys(VW.wins)) vwClose(v);
+  // (what is on top of a button that can't be reached, for the report)
+  const covers = {}, under = el => { const r = el.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!t) return 'nothing (off the window?)'; const w = t.closest('[id]'); return (t.id || t.className || t.tagName) + (w && w !== t ? ' in #' + w.id : ''); };
   const reach = el => hit(el) ? 'bar' : (el && el.classList.contains('tb-over') && hit($('#vbar-more')) ? 'more' : 'NO');
   for (const mode of ['words', 'icons', 'float']){
     TB.float = mode === 'float'; TB.words = mode === 'words'; tbApply(); v3Tools(); await wait(400);
@@ -11,7 +16,7 @@
     if (mode !== 'float') want.push('pieces', 'rest'); else want.push('snapmenu');
     const r = {};
     r.doubles = [...document.querySelectorAll('#vbar-r .flatonly')].filter(e => e.offsetParent).length ? 'NO' : 'none';
-    for (const k of want){ const el = document.querySelector(`[data-v3="${k}"]`); r[k] = el ? reach(el) : 'MISSING'; }
+    for (const k of want){ const el = document.querySelector(`[data-v3="${k}"]`); r[k] = el ? reach(el) : 'MISSING'; if (r[k] === 'NO') covers[mode + ':' + k] = under(el); }
     if (mode !== 'float') for (const q of ['grid', 'angle']) r['steps-' + q] = hit(document.querySelector(`[data-q="${q}"]`)) ? 'bar' : 'NO';
     for (const id of ['w-panels', 'w-full']) r[id] = hit(document.getElementById(id)) ? 'bar' : 'NO';
     r['map/3d'] = hit(document.querySelector('[data-view3d="0"]')) && hit(document.querySelector('[data-view3d="1"]')) ? 'bar' : 'NO';
@@ -36,7 +41,7 @@
   TB.float = false; TB.words = true; tbApply(); v3Tools();
   const bad = [];
   for (const [m, r] of Object.entries(res)) for (const [k, v] of Object.entries(r)){
-    if (v === 'NO' || v === 'MISSING') bad.push(m + ':' + k);
+    if (v === 'NO' || v === 'MISSING') bad.push(m + ':' + k + (covers[m + ':' + k] ? ' (under ' + covers[m + ':' + k] + ')' : ''));
     if (k === 'viewMenu') for (const [i, ok] of Object.entries(v)) if (ok !== true) bad.push(m + ':view:' + i);
     if (k === 'pivotMenu' && (!Array.isArray(v) || v.some(x => !x))) bad.push(m + ':pivot');
   }

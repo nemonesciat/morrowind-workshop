@@ -27,12 +27,43 @@ def encoding():
     return _CODEPAGE[0]
 
 
+def _encode(s, errors='strict'):
+    return codecs.lookup(_CODEPAGE[0]).encode(s, errors)
+
+
+def _decode(b, errors='strict'):
+    return codecs.lookup(_CODEPAGE[0]).decode(b, errors)
+
+
+# (files opened with encoding='mwtext' read and write through these: without them open() failed with "'NoneType'
+# object is not callable", and Play here could not write its start commands, a tester 2026-11-28. The code pages are
+# one byte a letter, so nothing is carried from one piece to the next)
+class _IncEncoder(codecs.IncrementalEncoder):
+    def encode(self, s, final=False):
+        return _encode(s, self.errors)[0]
+
+
+class _IncDecoder(codecs.IncrementalDecoder):
+    def decode(self, b, final=False):
+        return _decode(b, self.errors)[0]
+
+
+class _StreamWriter(codecs.StreamWriter):
+    def encode(self, s, errors='strict'):
+        return _encode(s, errors)
+
+
+class _StreamReader(codecs.StreamReader):
+    def decode(self, b, errors='strict'):
+        return _decode(b, errors)
+
+
 def _mwtext(name):
     if name != 'mwtext':
         return None
-    return codecs.CodecInfo(name='mwtext',
-                            encode=lambda s, errors='strict': codecs.lookup(_CODEPAGE[0]).encode(s, errors),
-                            decode=lambda b, errors='strict': codecs.lookup(_CODEPAGE[0]).decode(b, errors))
+    return codecs.CodecInfo(name='mwtext', encode=_encode, decode=_decode,
+                            incrementalencoder=_IncEncoder, incrementaldecoder=_IncDecoder,
+                            streamwriter=_StreamWriter, streamreader=_StreamReader)
 
 
 codecs.register(_mwtext)

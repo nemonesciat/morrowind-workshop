@@ -74,7 +74,8 @@ topMenu('#viewbtn', 'viewmenu', () => {
       return [...Object.entries(TH_THEMES).map(([k, v]) => ({label: v.label, tip: v.about, on: now === k, run: () => thUse(k)})), '-',
         {label: 'Custom', tip: 'Your own colours and fonts', on: now === 'custom', run: () => thUse('custom')}, '-',
         {label: 'Settings…', tip: 'Make your own theme, fonts and text size', run: () => showView('settings')}];
-    }} : {label: 'Settings…', run: () => showView('settings')}];
+    }} : {label: 'Settings…', run: () => showView('settings')},
+    {label: 'Size', tip: 'Everything in the window bigger or smaller', sub: () => UI_SIZES.map(([v, l]) => ({label: `${l} (${Math.round(v * 100)}%)`, on: v === UIZ, run: () => { if (v !== UIZ) uiSizeSet(v); }}))}];
 });
 $('#helpmenu').addEventListener('click', e => {
   const b = e.target.closest('[data-help]'); if (!b) return;

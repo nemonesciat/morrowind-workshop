@@ -240,14 +240,15 @@ function thSection(){
     <div class="setrow"><span>Headings</span><span><select id="th-head" style="width:auto;margin:0">${thOpts(TH_HEAD_FONTS, thFonts(t).head)}</select></span></div>
     <div class="setrow"><span>Everything else</span><span><select id="th-body" style="width:auto;margin:0">${thOpts(TH_BODY_FONTS, thFonts(t).body)}</select></span></div>
     <div class="setrow"><span>Text size</span><span><select id="th-size" style="width:auto;margin:0">${TH_SIZES.map(([v, l]) => `<option value="${v}" ${v === thFonts(t).size ? 'selected' : ''}>${l} (${Math.round(v * 100)}%)</option>`).join('')}</select></span></div>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="th-calm" ${t.calm ? 'checked' : ''}> Calmer: no fades or movement in menus and windows</label>
-    <div class="msg" style="font-size:12px;margin-top:8px">Bigger or smaller: hold Ctrl and turn the mouse wheel (Ctrl+0 for the usual size).</div></section>
+    <div class="setrow"><span title="Buttons, panels, text and spaces: for a big or small screen">Size of everything</span><span><select id="th-uisize" style="width:auto;margin:0">${UI_SIZES.map(([v, l]) => `<option value="${v}" ${v === UIZ ? 'selected' : ''}>${l} (${Math.round(v * 100)}%)</option>`).join('')}</select></span></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="th-calm" ${t.calm ? 'checked' : ''}> Calmer: no fades or movement in menus and windows</label></section>
 
   <section class="card setsec"><h3>Working</h3>
     <div class="setrow"><span>The World map opens in</span><span><select id="th-3d" style="width:auto;margin:0"><option value="0" ${in3d ? '' : 'selected'}>the flat map</option><option value="1" ${in3d ? 'selected' : ''}>3D</option></select></span></div>
     <div class="setrow"><span>Keyboard shortcuts</span><span><button class="btn sm" id="th-keys">Change them… (Ctrl+/)</button></span></div>
     <div class="setrow"><span>Buttons over the map and 3D</span><span><select id="th-tbdock" style="width:auto;margin:0"><option value="dock" ${typeof TB !== 'undefined' && TB.float ? '' : 'selected'}>one bar</option><option value="float" ${typeof TB !== 'undefined' && TB.float ? 'selected' : ''}>groups to drag about</option></select>
-      <select id="th-tbwords" style="width:auto;margin:0 0 0 6px" title="On the bar"><option value="0" ${typeof TB !== 'undefined' && TB.words ? '' : 'selected'}>icons</option><option value="1" ${typeof TB !== 'undefined' && TB.words ? 'selected' : ''}>icons and words</option></select></span></div>
+      <select id="th-tbwords" style="width:auto;margin:0 0 0 6px" title="On the bar"><option value="0" ${typeof TB !== 'undefined' && TB.words ? '' : 'selected'}>icons</option><option value="1" ${typeof TB !== 'undefined' && TB.words ? 'selected' : ''}>icons and words</option></select>
+      <select id="th-tbedge" style="width:auto;margin:0 0 0 6px" title="On the bar"><option value="0" ${typeof TB !== 'undefined' && TB.edge ? '' : 'selected'}>together</option><option value="1" ${typeof TB !== 'undefined' && TB.edge ? 'selected' : ''}>last ones at the edge</option></select></span></div>
     <div class="setrow"><span>Panels on every page</span><span><button class="btn sm" id="th-panels">Back to the starting layouts</button></span></div>
     <div class="setrow"><span>Who Play here starts as</span><span><button class="btn sm" id="th-playas">👤 ${esc((typeof QOL !== 'undefined' && QOL.playAs) || 'A new character')}…</button></span></div></section>`;
 }
@@ -370,12 +371,14 @@ function thBind(w){
   w.querySelector('#th-body').onchange = e => { t.body = e.target.value; thSave(t); thApply(t); };
   w.querySelector('#th-size').onchange = e => { t.size = +e.target.value; thSave(t); thApply(t); };
   w.querySelector('#th-calm').onchange = e => upd({calm: e.target.checked});
+  w.querySelector('#th-uisize').onchange = e => uiSizeSet(+e.target.value);
   w.querySelector('#th-3d').onchange = e => { try { localStorage.setItem('ws-3d', e.target.value); } catch (x){} toast(e.target.value === '1' ? 'The World map opens in 3D from now on.' : 'The World map opens flat from now on.'); };
   w.querySelector('#th-keys').onclick = () => cfKeysModal();
   w.querySelector('#th-playas').onclick = () => qsPlayAs();
   { const d = w.querySelector('#th-tbdock'), wd = w.querySelector('#th-tbwords');
     if (d) d.onchange = () => tbSet('float', d.value === 'float');
-    if (wd) wd.onchange = () => tbSet('words', wd.value === '1'); }
+    if (wd) wd.onchange = () => tbSet('words', wd.value === '1');
+    const ed = w.querySelector('#th-tbedge'); if (ed) ed.onchange = () => tbSet('edge', ed.value === '1'); }
   w.querySelector('#th-panels').onclick = () => {
     if (!confirm('Put the panels on every page back where they started? (Your saved layouts stay in the Panels menu.)')) return;
     for (const [name, sp] of Object.entries(PNL.spaces)) PNL.useLayout(name, sp.opts.presets[sp.opts.start]);

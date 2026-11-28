@@ -34,9 +34,10 @@ function tbCss(){
   main.tb-dock .vbar .viewsw{position:static;flex:none;z-index:auto}
   main.tb-dock .vbar .viewsw button{background:var(--panel2);padding:3px 11px;font-size:12px}
   main.tb-dock .vbar .viewsw button.on{background:var(--btn-primary)}
-  main.tb-dock .vbar .v3tools{position:static;flex:1 1 auto;min-width:0;flex-wrap:nowrap;gap:0;pointer-events:auto;overflow:hidden}
+  main.tb-dock .vbar .v3tools{position:static;flex:0 1 auto;min-width:0;flex-wrap:nowrap;gap:0;pointer-events:auto;overflow:hidden}
+  main.tb-dock.tb-edge .vbar .v3tools{flex:1 1 auto}
   main.tb-dock .vbar .v3grp{gap:1px;padding:0 4px;border-left:1px solid var(--line2);flex:none}
-  main.tb-dock .vbar .v3grp[data-grp="look"]{margin-left:auto}
+  main.tb-dock.tb-edge .vbar .v3grp[data-grp="look"]{margin-left:auto}
   main.tb-dock .vbar .btn.sm,main.tb-dock .vbar-r button{min-width:28px;height:28px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;gap:4px;
     background:none;border:1px solid transparent;border-radius:5px;color:var(--muted);font-size:12px;cursor:pointer}
   main.tb-dock .vbar .btn.sm:hover,main.tb-dock .vbar-r button:hover{background:var(--hover);color:var(--text)}
@@ -91,8 +92,9 @@ function tbCss(){
   .v3q .wi{width:14px!important;height:14px!important}
   .v3q select{background:transparent;border:0;color:var(--text);font:11.5px var(--mono);padding:0;cursor:pointer;width:auto;max-width:58px;min-width:0}
   .v3q select option{background:var(--panel)}
-  main.tb-dock .vbar-r{display:flex;gap:1px;align-items:center;flex:none;padding-left:5px;border-left:1px solid var(--line2);margin-left:auto}
-  main.tb-dock .v3tools[style*="flex"] ~ .vbar-r{margin-left:0}`;
+  main.tb-dock .vbar-r{display:flex;gap:1px;align-items:center;flex:none;padding-left:5px;border-left:1px solid var(--line2)}
+  main.tb-dock.tb-edge .vbar-r{margin-left:auto}
+  main.tb-dock.tb-edge .v3tools[style*="flex"] ~ .vbar-r{margin-left:0}`;
   document.head.appendChild(c);
 }
 
@@ -162,6 +164,9 @@ function tbApply(){
   $('#world').classList.toggle('tb-locked', !!TB.locked);
   $('#world').classList.toggle('tb-words', !!TB.words);
   document.querySelector('main').classList.toggle('tb-words', !!TB.words);
+  // (the right-hand buttons beside the others; on a wide screen, at the far edge they were missed: a tester at
+  // 2560×1080, 2026-11-28. TB.edge puts them back at the edge)
+  document.querySelector('main').classList.toggle('tb-edge', !!TB.edge);
   const docked0 = $('#world').classList.contains('tb-dock') + '|' + (TB.wordsDrawn || false);
   TB.wordsDrawn = !!TB.words;
   tbDock();
@@ -224,7 +229,9 @@ function tbFit(){
 function tbSet(k, v){
   TB[k] = !!v; tbSave(); tbApply();
   if (typeof V3 !== 'undefined' && V3.on && typeof v3Tools === 'function') v3Tools();
-  toast(k === 'float' ? (v ? 'The buttons float: drag a group by its grip ⋮⋮.' : 'The buttons are one bar over the view.') : (v ? 'Names under the icons.' : 'Icons only: point at one for its name.'));
+  toast(k === 'float' ? (v ? 'The buttons float: drag a group by its grip ⋮⋮.' : 'The buttons are one bar over the view.')
+    : k === 'edge' ? (v ? 'The last buttons at the far edge.' : 'All the buttons together.')
+    : (v ? 'Names under the icons.' : 'Icons only: point at one for its name.'));
 }
 function tbAuto(){ TB.pos = {}; tbSave(); tbApply(); toast('Buttons arranged in a row again.'); }
 
@@ -236,6 +243,7 @@ function tbMenu(e){
     act: () => tbSet('float', tbDocked())});
   if (tbDocked()){
     items.push({label: TB.words ? 'Icons only' : 'Icons and words', act: () => tbSet('words', !TB.words)});
+    items.push({label: TB.edge ? 'All the buttons together' : 'The last buttons at the far edge', act: () => tbSet('edge', !TB.edge)});
     return pnlMenu({x: e.clientX, y: e.clientY}, items);
   }
   if (TB.pos[k]) items.push({label: 'Put these back in the row', act: () => { delete TB.pos[k]; tbSave(); tbApply(); }});

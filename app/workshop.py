@@ -479,6 +479,10 @@ def play(body):
         args = ['--load-savegame', save, '--script-run', script] + _game_content_args()
     else:
         args = ['--skip-menu', '--start', start, '--script-run', script] + _game_content_args()
+    # (dry: everything but starting the game, for the tests; tests/api/play_here.py. Play here broke in 3.1.0 where no
+    # check reached it, because it starts the game)
+    if body.get('dry'):
+        return {'ok': True, 'dry': True, 'args': args, 'commands': cmds, 'script': open(script, encoding='mwtext').read()}
     link.from_save = bool(save)          # (a save remembers visited rooms' doors: the link re-tells them their links)
     _spawn(args, install, body.get('launch'))
     # (where you go, for the message: start is only the cell OpenMW opens in before the commands move you, and an

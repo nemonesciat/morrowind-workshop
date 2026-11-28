@@ -6,6 +6,7 @@ installed game like a first start does (a few minutes); later runs reuse what it
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -146,13 +147,17 @@ class Browser:
         self._ws_mod = websocket
         profile = os.path.join(HOME, 'browser')
         shutil.rmtree(profile, ignore_errors=True)            # (nothing a last run left in the page's storage)
-        self.proc = subprocess.Popen([_browser_exe(), '--headless=new', '--disable-gpu', '--remote-debugging-port=9339',
+        # (a free port of its own: on a fixed one, another program's headless browser could answer instead)
+        with socket.socket() as so:
+            so.bind(('127.0.0.1', 0))
+            self.dport = so.getsockname()[1]
+        self.proc = subprocess.Popen([_browser_exe(), '--headless=new', '--disable-gpu', '--remote-debugging-port=%d' % self.dport,
                                       '--user-data-dir=' + profile, 'about:blank'],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         tabs = None
         for _ in range(60):
             try:
-                tabs = json.load(_DIRECT.open('http://127.0.0.1:9339/json', timeout=5))
+                tabs = json.load(_DIRECT.open('http://127.0.0.1:%d/json' % self.dport, timeout=5))
                 break
             except Exception:
                 time.sleep(0.3)
@@ -161,6 +166,7 @@ class Browser:
         url = [t for t in tabs if t['type'] == 'page'][0]['webSocketDebuggerUrl']
         self.ws = websocket.create_connection(url, timeout=600)
         self.n = 0
+        self.size = 1
 
     def _call(self, method, **params):
         self.n += 1
@@ -170,8 +176,15 @@ class Browser:
             if r.get('id') == self.n:
                 return r
 
-    def page(self, port, hash_='', width=1600, height=900, wait=25):
+    def page(self, port, hash_='', width=1600, height=900, wait=25, size=1):
+        """A fresh page at this window size; `size`: the Workshop's Size of everything (1 the usual)."""
         self._call('Emulation.setDeviceMetricsOverride', width=width, height=height, deviceScaleFactor=1, mobile=False)
+        if size != self.size:
+            # (kept in the page's storage: set on the Workshop's address first, then the page below starts with it)
+            self._call('Page.navigate', url='http://127.0.0.1:%d/web/vendor/fonts.css' % port)
+            time.sleep(1)
+            self.run("localStorage.%s" % ("removeItem('ws-uisize')" if size == 1 else "setItem('ws-uisize', '%s')" % size))
+            self.size = size
         self._call('Page.navigate', url='http://127.0.0.1:%d/%s' % (port, hash_))
         time.sleep(wait)
 

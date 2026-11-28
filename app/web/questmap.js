@@ -131,7 +131,8 @@ function qmDock(){
   const pinnedNow = QM.key && (QM.pins || []).includes(QM.key);
   star.textContent = pinnedNow ? '★' : '☆'; star.disabled = !QM.key;
   star.onclick = async () => { try { const r = await post('/api/quest/pinmap', {key: QM.key, on: !pinnedNow}); QM.pins = r.pinned; if (QM.every) QM.every.forEach(q => q.pinned = QM.pins.includes(q.key)); qmDock(); } catch (e){ toast(e.message, true); } };
-  if (!QM.pins) qmEvery().then(() => qmDock());
+  // (only if still open: an answer after the dock was closed again brought it back)
+  if (!QM.pins) qmEvery().then(() => { if (QM.dock) qmDock(); });
   d.querySelector('#qm-newq').onclick = () => { QM.form = {verb: 'talk', fresh: true}; qmRender(); };
   d.querySelector('#qm-board').onclick = () => { if (QM.key && typeof dOpen === 'function'){ showView('dialogue'); dOpen('quest', QM.key); } };
   d.querySelector('#qm-close').onclick = () => qmClose();

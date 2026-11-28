@@ -235,6 +235,8 @@ window.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const top = vwTop(); if (!top || !top.classList.contains('vwin')) return;
   if (document.querySelector('.modal-bg, .pmenu')) return;
+  // (a menu of the bar open, View, Make, Pivot or Snap: Esc closes that, world3d.js; the window stays)
+  if (typeof V3 !== 'undefined' && (V3.makeOpen || V3.viewOpen || V3.pivotOpen || V3.snapOpen)) return;
   if (document.activeElement === $('#q')) return;          // (Esc in the search box at the top empties it)
   // (a tool at work first: Esc ends it and the window stays; vwToolBusy)
   if (vwToolBusy()) return;
