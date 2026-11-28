@@ -203,6 +203,8 @@ def _process_batch(part):
     for j in part:
         if j in finished:
             continue
+        if j.state == 'stopped':          # (stopped on purpose, stop_all: not run here instead)
+            continue
         with _lock:
             j.t0 = j.began = time.time()
             j.progress = None
@@ -247,6 +249,8 @@ def _in_process(jobs):
     except Exception as e:
         print('survey process: %s' % e)
         return set()
+    with _lock:
+        _PROCS.add(p)
     # (the process reports each survey as it finishes: that one is done and the next is "running")
     finished, lines = set(), []
     jobs[0].began = time.time()
@@ -280,9 +284,35 @@ def _in_process(jobs):
                     if nxt is not None and nxt.began is None:
                         nxt.began = time.time()
     p.wait()
+    with _lock:
+        _PROCS.discard(p)
+        if getattr(p, 'ws_stopped', False):
+            for j in jobs:
+                if j not in finished:
+                    j.state = 'stopped'
     if len(finished) < len(jobs):
         print('survey process left %d of %d undone:\n%s' % (len(jobs) - len(finished), len(jobs), ''.join(lines)[-2000:]))
     return finished
+
+
+# (the learning processes running now. Stopped when the Workshop quits: one in the middle of a long survey went on
+# alone after it, at a gigabyte and a half, until it finished. Found 2026-11-28)
+_PROCS = set()
+
+
+def stop_all():
+    with _lock:
+        procs = list(_PROCS)
+    for p in procs:
+        p.ws_stopped = True
+        try:
+            p.kill()
+        except OSError:
+            pass
+
+
+import atexit  # noqa: E402
+atexit.register(stop_all)
 
 
 def _alive():

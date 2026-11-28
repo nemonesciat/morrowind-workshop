@@ -56,7 +56,7 @@ def report(db, rid, count_cells=80, text_hits=80):
     out['places'], out['placed'], out['places_counted'] = places, total, min(len(cells), count_cells) >= len(cells)
     out['holders'] = holders[:300]
     # scripts and dialogue lines that name it
-    pat = re.compile(rb'(?<![\w])' + re.escape(low.encode('cp1252', 'replace')) + rb'(?![\w])') if len(low) >= 3 else None
+    pat = re.compile(rb'(?<![\w])' + re.escape(low.encode('mwtext', 'replace')) + rb'(?![\w])') if len(low) >= 3 else None
     texts = []
     if pat:
         for (tag, _key), lst in db.by_key.items():

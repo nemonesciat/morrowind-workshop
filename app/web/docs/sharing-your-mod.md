@@ -59,6 +59,10 @@ Four steps:
    door leads to; **Sweep them out** removes them in one change. **Cloth awnings hanging in the air** are long
    sheets of cloth with no pole and no wall at the far end of their span (a town made before 2.6.14 copied them over
    doors from a game building whose market stall stood under them); **Take them down** removes them in one change.
+   The first line says which game the mod is for. An **.omwaddon** is OpenMW's own: the original Morrowind can't
+   load it. A **.esp** is the original game's format, so it names whatever in it only OpenMW can use: an OpenMW file
+   as a master, models that aren't .nif, pictures that aren't .dds, .tga or .bmp, sounds that aren't .wav or .mp3,
+   and IDs or names longer than 31 characters.
 2. **Describe**: author, description (shown in the OpenMW Launcher), version and what's new, where to start (left
    empty, it lists the doors into your new places), credits and permissions. It writes the **Readme** and the **Nexus
    description** for you; **⧉ Copy** either.
@@ -81,6 +85,22 @@ Click a finding to see its list: the missing files and who uses them, or each id
 repeats. Select any of it and copy it with Ctrl+C. **⧉ Copy list** copies one list, **⧉ Copy report** the whole
 report, and **⤓ Save as text** keeps it as a .txt file, to compare later or open in other tools.
 
+**🧹 Clean…** on a plugin's identical copies takes them out of that plugin, with any empty copies of places (a place
+with none of its objects and its settings as before). Nothing the plugin changes is touched. The plugin is changed
+where it is, so a copy of it is kept first: **↺ Restore** in the same window puts it back. The game's own files are
+never cleaned; their copies are normal.
+
+**Conflicts between plugins** (at the bottom, **🔍 Find conflicts**): where two plugins change the same record the game
+uses only the last one, so a change an earlier plugin made can be undone by a later one that changed something else,
+or two plugins can change the same thing. Each such record is listed with what is lost to whom; click it to see every
+version side by side, the changed fields marked. Ground and places a later plugin replaces are only counted: that is
+usually meant, a landmass laid over a sea floor.
+
+**🧩 Make a merged patch** writes one plugin, *Merged Patch.omwaddon*, loaded last: each record the last plugin's,
+with what earlier plugins changed in other fields kept, and levelled lists with every plugin's added and removed
+entries. Where two plugins change the same field it can't choose for you ("choose"): order them in Load order, or
+set it in your own mod. Make the patch again after changing the load order.
+
 ## Load order
 
 The **Load order** page lists the mods OpenMW loads, top to bottom: when two change the same thing, the lower one
@@ -89,6 +109,11 @@ wins.
 - Tick to switch one on or off; drag (or ↑ ↓) to reorder; **Save load order** writes OpenMW's openmw.cfg, after a
   backup. **Undo my changes** before saving puts it back.
 - **Fix master order** moves plugins only as far as needed so every file loads after the ones it needs.
+- **Sort** puts the whole list in order by rules, moving as little as it can: masters first, game files near the
+  top, your own rules, the rules files you added, the merged patch last. It isn't saved until you **Save**.
+- **Rules…** holds your own rules ("this loads before that") and mlox rule files (mlox_base.txt, mlox_user.txt) if
+  you have them: their order lists are followed. Where rules disagree, yours win over a file's, and a master always
+  comes first; Sort names any rule it had to set aside.
 - A plugin's **⋯** menu opens it as your mod, among other things.
 
 ## Build together

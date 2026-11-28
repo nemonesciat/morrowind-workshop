@@ -13,11 +13,37 @@ function topMenu(btn, menu, items){
     e.stopPropagation(); topMenusClose(menu);
     const m = $('#' + menu), show = m.style.display !== 'block';
     const list = items().filter(Boolean);
-    m.innerHTML = list.map((it, n) => it === '-' ? '<hr>' : `<button data-tm="${n}"${it.off ? ' disabled' : ''}${it.tip ? ` title="${esc(it.tip)}"` : ''}>${esc(it.label)}<span class="k">${esc(it.key || '')}</span></button>`).join('');
-    m.querySelectorAll('[data-tm]').forEach(b => b.onclick = ev => { ev.stopPropagation(); m.style.display = 'none'; list[+b.dataset.tm].run(); });
+    m.innerHTML = list.map((it, n) => it === '-' ? '<hr>' : `<button data-tm="${n}"${it.off ? ' disabled' : ''}${it.sub ? ' class="tm-sub"' : ''}${it.tip ? ` title="${esc(it.tip)}"` : ''}>${esc(it.label)}<span class="k">${it.sub ? '›' : esc(it.key || '')}</span></button>`).join('');
+    m.querySelectorAll('[data-tm]').forEach(b => {
+      const it = list[+b.dataset.tm];
+      if (it.sub){
+        // (a row with more under it: its list opens beside the row, level with it, on pointing or a click)
+        b.onclick = ev => { ev.stopPropagation(); topMenuFly(m, b, it.sub); };
+        b.onmouseenter = () => topMenuFly(m, b, it.sub);
+        return;
+      }
+      b.onmouseenter = () => { const f = m.querySelector('.tm-fly'); if (f) f.remove(); };
+      b.onclick = ev => { ev.stopPropagation(); m.style.display = 'none'; it.run(); };
+    });
     m.style.display = show ? 'block' : 'none';
   };
   document.addEventListener('click', e => { if (!e.target.closest('#' + menu)) $('#' + menu).style.display = 'none'; });
+}
+// the list beside a row with more under it (View › Theme): from that row, not from the top of the menu; kept on the
+// screen (up only as far as needed, to the left if there's no room on the right)
+function topMenuFly(m, row, sub){
+  let f = m.querySelector('.tm-fly');
+  if (f && f.dataset.for === row.dataset.tm) return;
+  if (f) f.remove();
+  const list = sub().filter(Boolean);
+  f = document.createElement('div'); f.className = 'tm-fly'; f.dataset.for = row.dataset.tm;
+  f.innerHTML = list.map((it, n) => it === '-' ? '<hr>' : `<button data-tf="${n}"${it.tip ? ` title="${esc(it.tip)}"` : ''}><span class="ck">${it.on ? '✓' : ''}</span>${esc(it.label)}</button>`).join('');
+  m.appendChild(f);
+  f.style.top = (row.offsetTop - 6) + 'px';
+  const r = f.getBoundingClientRect();
+  if (r.bottom > innerHeight - 8) f.style.top = Math.max(-m.getBoundingClientRect().top + 8, row.offsetTop - 6 - (r.bottom - innerHeight + 8)) + 'px';
+  if (r.right > innerWidth - 8) f.classList.add('left');
+  f.querySelectorAll('[data-tf]').forEach(b => b.onclick = ev => { ev.stopPropagation(); m.style.display = 'none'; f.remove(); list[+b.dataset.tf].run(); });
 }
 topMenu('#editbtn', 'editmenu', () => {
   const p = S.summary && S.summary.project, G = p && p.group;
@@ -43,6 +69,11 @@ topMenu('#viewbtn', 'viewmenu', () => {
     typeof TB !== 'undefined' && !TB.float ? {label: TB.words ? 'Tool bar: icons only' : 'Tool bar: icons and words', run: () => tbSet('words', !TB.words)} : null,
     '-',
     {label: 'Reload the game files', tip: 'Re-read openmw.cfg and every plugin', run: () => $('#reload').click()},
+    typeof TH_THEMES !== 'undefined' ? {label: 'Theme', sub: () => {
+      const now = thGet().theme;
+      return [...Object.entries(TH_THEMES).map(([k, v]) => ({label: v.label, tip: v.about, on: now === k, run: () => thUse(k)})), '-',
+        {label: 'Your own…', tip: 'Your own colours and fonts, in Settings', on: now === 'custom', run: () => { thUse('custom'); showView('settings'); }}];
+    }} : null,
     {label: 'Look and theme…', run: () => showView('settings')}];
 });
 $('#helpmenu').addEventListener('click', e => {

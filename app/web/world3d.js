@@ -25,9 +25,12 @@ const TEX_Q = {active: 0, max: 8, waiting: [], pending: {}};
 function v3TexNext(){
   while (TEX_Q.active < TEX_Q.max && TEX_Q.waiting.length){ const job = TEX_Q.waiting.shift(); TEX_Q.active++; job(); }
 }
+// (textures at most 512 pixels unless View → Sharp textures is ticked: a texture pack's 1024 and 2048 pixel ones were
+// most of 294 MB in one far view, and things stood pale for half a minute; ddsshrink.py sends the smaller mipmaps)
+const V3_TEX_MAX = 512;
 function v3Tex(path, cb, fail, fresh){
   // (fresh: fetched again past every cache, after the file was changed in a picture editor)
-  const T = THREE, url = '/api/file?path=' + encodeURIComponent(path), get = fresh ? url + '&v=' + Date.now() : url;
+  const T = THREE, url = '/api/file?path=' + encodeURIComponent(path) + (V3.view.sharp ? '' : '&max=' + V3_TEX_MAX), get = fresh ? url + '&v=' + Date.now() : url;
   if (fresh){ delete texCache[url]; delete TEX_Q.pending[url]; }
   if (texCache[url]){ cb(texCache[url]); return; }
   if (TEX_Q.pending[url]){ TEX_Q.pending[url].push([cb, fail]); return; }
@@ -68,6 +71,14 @@ function v3Material(tex, alpha, double){
     V3.mats[k] = m;
   }
   return V3.mats[k];
+}
+// every texture in the view again at the size now chosen (Sharp textures ticked or not)
+function v3TexDetail(){
+  for (const k of Object.keys(texCache)) delete texCache[k];
+  for (const [k, m] of Object.entries(V3.mats)){
+    const path = k.split('|')[0];
+    if (path) v3Tex(path, t => { m.map = t; m.needsUpdate = true; });
+  }
 }
 // models drawn again after their file changed (a model back from Blender: assets.js)
 function v3ModelReload(ids){
@@ -231,7 +242,15 @@ function v3Sync(){
     // (physics on: where the physics has it, not where it was saved; physics.js)
     if (!dragging.has(key) && !(typeof PH !== 'undefined' && PH.on && PH.bodies.has(key))) v3Place(o.g, r);
   }
-  if (need.length) v3Fetch(need);
+  // (nearest first: with a far view, near things waited behind hundreds of distant ones, white for minutes)
+  if (need.length){
+    const at = V3.pos, o0 = V3.origin, dist = new Map();
+    for (const [, [, r]] of want){
+      const id = r.id, d = Math.hypot(r.p[0] - o0[0] - at.x, r.p[1] - o0[1] - at.y, r.p[2] - o0[2] - at.z);
+      if (!dist.has(id) || d < dist.get(id)) dist.set(id, d);
+    }
+    v3Fetch(need.sort((a, b) => (dist.get(a) || 0) - (dist.get(b) || 0)));
+  }
   if (W.ext) v3Terrain();
   v3Paths();
   v3ApplyLighting();
@@ -639,6 +658,10 @@ function v3Paths(){
   V3.scene.add(V3.pathObj);
 }
 
+// (Skipping things too small to see, and drawing far ones in batches, were both tried on the user's load order,
+// 2026-11-28, on an RTX 4070: a far view of the Ascadian Isles is 22,900 draws a frame, about 130 ms. Skipping the
+// tiny ones changed nothing (they were off screen already); batches by model part and cell made it 112 ms. Taken out;
+// batching over bigger regions, made once, is the way on)
 function v3Place(g, r){
   const p = r.p, o = V3.origin;
   g.position.set(p[0] - o[0], p[1] - o[1], p[2] - o[2]);
@@ -683,6 +706,17 @@ function v3Build(r){
 }
 
 V3.inflight = {};
+// (three requests for models at a time, in the order asked: every batch at once, dozens with a far view,
+// kept the server busy with all of them together, and the near ones and their textures came no sooner)
+const MODEL_Q = {active: 0, max: 3, waiting: []};
+function v3ModelSlot(){
+  if (MODEL_Q.active < MODEL_Q.max){ MODEL_Q.active++; return Promise.resolve(); }
+  return new Promise(res => MODEL_Q.waiting.push(res));
+}
+function v3ModelDone(){
+  const next = MODEL_Q.waiting.shift();
+  if (next) next(); else MODEL_Q.active--;
+}
 function v3Fetch(ids){
   ids = [...new Set(ids)];
   ids.forEach(i => V3.asked.add(i.toLowerCase()));
@@ -691,7 +725,9 @@ function v3Fetch(ids){
     const part = ids.slice(n, n + 60);
     const job = (async () => {
       let res;
+      await v3ModelSlot();
       try { res = await post('/api/models', {ids: part}); } catch (e){ part.forEach(i => V3.asked.delete(i.toLowerCase())); return; }
+      finally { v3ModelDone(); }
       const T = THREE, fx = res['$fx'] || {};
       for (const id of part){
         const shapes = res[id], parts = [];
@@ -3251,6 +3287,7 @@ function v3Tools(){
             <label class="${W.ext ? '' : 'off'}"><input type="checkbox" data-v3v="water" ${V3.view.water !== false ? 'checked' : ''} ${W.ext ? '' : 'disabled'}> Water</label>
             <label title="Game lighting, or bright, even light"><input type="checkbox" data-v3l ${v3LightMode() === 'game' ? 'checked' : ''}> Game lighting</label>
             <label title="Show the triangles"><input type="checkbox" data-v3v="wire" ${V3.view.wire ? 'checked' : ''}> Wireframe</label>
+            <label title="Textures at their full size. Off: at most 512 pixels, much quicker with a texture pack"><input type="checkbox" data-v3v="sharp" ${V3.view.sharp ? 'checked' : ''}> Sharp textures</label>
             <label title="Where one cell ends and the next begins" class="${W.ext ? '' : 'off'}"><input type="checkbox" data-v3v="cells" ${V3.view.cells ? 'checked' : ''} ${W.ext ? '' : 'disabled'}> Cell borders</label></div>
           <label class="v3slide ${W.ext ? '' : 'off'}" title="How many cells load round you; further is slower">View distance <b id="v3distv">${V3_DISTS[v3Dist()]}</b>
             <input type="range" id="v3dist" min="1" max="4" step="1" value="${v3Dist()}" ${W.ext ? '' : 'disabled'}></label></div>
@@ -3300,6 +3337,7 @@ function v3Tools(){
     if (c.dataset.v3v === 'grid' || c.dataset.v3v === 'gridThrough') V3.gridFor = null;
     if (c.dataset.v3v === 'grid') setTimeout(() => v3Tools(), 0);     // (Through walls and the grid's buttons come on with it)
     if (c.dataset.v3v === 'fog') v3ApplyLighting();
+    if (c.dataset.v3v === 'sharp') v3TexDetail();
     v3ApplyView();
   });
   const vfl = $('#v3flat');

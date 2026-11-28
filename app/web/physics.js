@@ -10,6 +10,7 @@ const PH = {on: false, R: null, world: null, bodies: new Map(), fixed: [], acc: 
 try { const r = +localStorage.getItem('ph_reach'); if (r >= 1 && r <= 1000) PH.reach = r; } catch (e) {}
 const PH_G = 706;              // (9.81 m/s² in game units: 72 units to the metre)
 const PH_SMALL = 140;
+const PH_CELL = 8192;          // (an outdoor cell's width)
 const PH_SUNK = /flora|plant|kelp|mushroom|shrub|grass|lilypad|moss|vine|ivy|root_|roots/;
 const PH_ITEMS = new Set(['WEAP', 'ARMO', 'CLOT', 'MISC', 'BOOK', 'ALCH', 'INGR', 'APPA', 'LOCK', 'PROB', 'REPA', 'LIGH']);
 
@@ -178,8 +179,11 @@ function phBuild(){
     if (phPart(key, o) && (mine || near(o.g, PH.reach))){ loose.push([key, o]); continue; }
     if (['NPC_', 'CREA', 'LEVC'].includes(o.r.type)) continue;
     // (the solid world reaches a little further than the bodies; big pieces always count)
-    const bx = new T.Box3().setFromObject(o.g), sz = bx.getSize(new T.Vector3());
     const solidR = (PH.onlySel && PH.group ? Math.max(PH.group.r, 100) : PH.reach) + 300;
+    // (a cell's width further off still, nothing reaches in: not measured at all. With a far view outdoors every
+    // thing in sight was measured vertex by vertex, thousands, and the button took ages to answer)
+    if (!near(o.g, solidR + PH_CELL)) continue;
+    const bx = new T.Box3().setFromObject(o.g), sz = bx.getSize(new T.Vector3());
     if (!near(o.g, solidR) && Math.max(sz.x, sz.y) < 600) continue;
     // (fixed: its triangles, in the world)
     const pos = [], idx = [];
@@ -195,10 +199,14 @@ function phBuild(){
       try { PH.fixed.push(PH.world.createCollider(R.ColliderDesc.trimesh(new Float32Array(pos), new Uint32Array(idx)).setFriction(1.0), fixedBody)); } catch (e) {}
     }
   }
-  // the ground outdoors
+  // the ground outdoors (only the pieces near: a far view holds hundreds)
+  const reachG = (PH.onlySel && PH.group ? Math.max(PH.group.r, 100) : PH.reach) + 300 + PH_CELL;
   for (const c of Object.values(V3.lands || {})){
     const mesh = c.mesh; if (!mesh) continue;
     mesh.updateMatrixWorld(true);
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const gb = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+    if (gb.distanceToPoint(new T.Vector3(C.x, C.y, gb.min.z)) > reachG) continue;
     const p = mesh.geometry.attributes.position, pos = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++){ v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); pos.set([v.x, v.y, v.z], i * 3); }
     const ix = mesh.geometry.index;

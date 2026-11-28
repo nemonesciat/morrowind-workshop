@@ -437,7 +437,7 @@ def play(body):
         # routines, where tai stops them all. Last, so nothing else waits on it)
         cmds.append('player->SetChameleon 100')
     script =os.path.join(APP_DIR, 'play_commands.txt')
-    with open(script, 'w', encoding='cp1252', errors='replace') as f:
+    with open(script, 'w', encoding='mwtext', errors='replace') as f:
         f.write('\n'.join(cmds) + '\n')
     start = info['name'] if info['interior'] else (info['name'] or 'Seyda Neen')
     # as one of your characters: their latest save, then the commands above move them here
@@ -452,7 +452,7 @@ def play(body):
         target = (pos[0], pos[1], pos[2], 0.0, 0.0, pos[5])
         cmds.insert(1 if cmds[:1] == ['tgm'] else 0, 'player->PositionCell %.0f %.0f %.0f %d "%s"' % (
             pos[0], pos[1], pos[2], round(math.degrees(pos[5])) % 360, info['name']))
-        with open(script, 'w', encoding='cp1252', errors='replace') as f:
+        with open(script, 'w', encoding='mwtext', errors='replace') as f:
             f.write('\n'.join(cmds) + '\n')
     if save and target:
         # (a copy of the save with the player put down near here, saves.moved_copy, and the move commands then
@@ -1206,6 +1206,10 @@ class Handler(BaseHTTPRequestHandler):
                 data = db.meshes.read(path) if path.startswith(('textures/', 'icons/', 'sound/')) and '..' not in path else None
                 if data is None:
                     return self._json({'error': 'not found'}, 404)
+                if q.get('max') and path.endswith('.dds'):
+                    # (the 3D view's textures no larger than it asks: ddsshrink.py)
+                    import ddsshrink
+                    data = ddsshrink.shrink(data, int(q['max']))
                 self.send_response(200)
                 self.send_header('Content-Type', {'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac'}.get(
                     os.path.splitext(path)[1], 'application/octet-stream'))
@@ -1921,6 +1925,59 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
         try:
+            # conflicts between plugins and a merged patch (conflicts.py): finding them (kept until the game is read
+            # again), one record's versions side by side, the patch made (and, if asked, put last in the load order)
+            if u.path in ('/api/conflicts', '/api/conflicts/compare', '/api/conflicts/patch'):
+                import conflicts
+                if db.state != 'ready':
+                    return self._json({'error': 'The game data is still loading.'}, 400)
+                try:
+                    if u.path == '/api/conflicts':
+                        r = dict(conflicts.find(db))
+                        r['items'] = conflicts.describe(db, [dict(x) for x in r['items'][:int(body.get('limit') or 400)]])
+                        return self._json(r)
+                    if u.path.endswith('/compare'):
+                        return self._json(conflicts.compare(db, int(body.get('i'))))
+                    if body.get('preview'):
+                        return self._json(conflicts.make_patch(db, preview=True))
+                    with edit_lock:
+                        r = conflicts.make_patch(db)
+                        if r.get('records') and body.get('enable'):
+                            import loadorder as lo_      # (not "loadorder": a local of that name would hide the module everywhere here)
+                            order = [n for n in ((db.config or {}).get('content') or []) if n.lower() != conflicts.PATCH_NAME.lower()]
+                            lo_.save(db, order + [conflicts.PATCH_NAME])
+                            r['enabled'] = True
+                        db.state = 'loading'
+                        db.load_async()
+                        return self._json(r)
+                except (ValueError, OSError) as e:
+                    return self._json({'error': str(e)}, 400)
+                except Exception as e:
+                    if type(e).__name__ == 'LoadOrderError':
+                        return self._json({'error': str(e)}, 400)
+                    raise
+            # cleaning another plugin of its identical copies and empty place copies (cleaner.py): what it would
+            # take out, doing it (a backup first, then the game data read again), and putting a backup back
+            if u.path in ('/api/clean/plan', '/api/clean/apply', '/api/clean/restore'):
+                import cleaner
+                if db.state != 'ready':
+                    return self._json({'error': 'The game data is still loading.'}, 400)
+                try:
+                    with edit_lock:
+                        if u.path.endswith('/plan'):
+                            return self._json(cleaner.summary(db, body.get('plugin')))
+                        try:
+                            r = cleaner.clean(db, body.get('plugin')) if u.path.endswith('/apply') else                                 cleaner.restore(db, body.get('plugin'), body.get('file'))
+                        finally:
+                            # (read again whenever the plugin's file was let go of for replacing, done or not; a
+                            # request refused before that changes nothing and needs no reading again)
+                            if getattr(db, 'cleaner_let_go', False):
+                                db.cleaner_let_go = False
+                                db.state = 'loading'
+                                db.load_async()
+                        return self._json(r)
+                except ValueError as e:
+                    return self._json({'error': str(e)}, 400)
             if u.path == '/api/reload':
                 if db.state != 'loading':
                     db.state = 'loading'
@@ -2045,6 +2102,30 @@ class Handler(BaseHTTPRequestHandler):
                 order = body.get('order') or []
                 return self._json({'problems': loadorder.problems(order, rows),
                                    'sorted': loadorder.sort_masters(order, rows)})
+            # sorting by rules (loadsort.py): the order sorted (not saved: the page shows it, Save writes it), and the
+            # rules themselves, yours and the mlox files you pointed to
+            if u.path == '/api/loadorder/sort':
+                import loadsort
+                info = loadorder.read(db)
+                rows = {r['name'].lower(): r for r in info['enabled'] + info['available']}
+                return self._json(loadsort.sort(body.get('order') or [], rows))
+            if u.path == '/api/loadorder/rules':
+                import loadsort
+                if body.get('pick'):
+                    try:
+                        path = osplat.pick_file('A rules file (mlox_base.txt, mlox_user.txt)', None, ('Rules files', ['*.txt']))
+                    except osplat.PickerOpen as e:
+                        return self._json({'error': str(e)}, 400)
+                    if path:
+                        d = loadsort.load()
+                        if path not in d['mlox']:
+                            d['mlox'].append(path)
+                        loadsort.save(d)
+                elif 'rules' in body or 'mlox' in body:
+                    d = loadsort.load()
+                    d.update({k: body[k] for k in ('rules', 'mlox') if k in body})
+                    loadsort.save(d)
+                return self._json(loadsort.load())
             if u.path == '/api/loadorder/save':
                 try:
                     r = loadorder.save(db, body.get('order') or [])
@@ -3764,6 +3845,8 @@ def quit_soon(discard=False):
             if discard:
                 editing.throw_away(db)
             _forget_running()
+            import background
+            background.stop_all()             # (no learning process goes on after the Workshop)
             SERVER.shutdown()
     threading.Thread(target=stop, daemon=True).start()
 

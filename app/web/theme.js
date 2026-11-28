@@ -325,6 +325,15 @@ function thImport(t, done){
   inp.click();
 }
 
+// one theme chosen from elsewhere (View › Theme): as a card in Settings does
+function thUse(name){
+  const t = thGet();
+  if (name === 'custom') Object.assign(t, {theme: 'custom', custom: t.custom || thFromPreset('contrast')});
+  else Object.assign(t, {theme: name, bg: '', accent: ''});
+  thSave(t); thApply(t);
+  const st = document.querySelector('#settings');
+  if (st && st.classList.contains('on') && typeof renderSettings === 'function') renderSettings();
+}
 function thBind(w){
   thCss();
   const t = thGet(), upd = ch => { Object.assign(t, ch); thSave(t); thApply(t); renderSettings(); };

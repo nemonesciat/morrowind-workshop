@@ -786,6 +786,11 @@ def checks(db):
                           'Only the files your mod really uses are listed as its masters. Players need these (and nothing else) installed.',
                 'items': [{'label': '%s%s' % (m[0], (' (%s)' % FRIENDLY[m[0].lower()]) if m[0].lower() in FRIENDLY else ''),
                            'why': m[2][:3]} for m in ms]})
+    try:
+        import targetcheck                 # (which game it's for, and what in it the other can't use)
+        out.append(targetcheck.check(db, names))
+    except Exception as e:                  # a check must never stop the release page
+        print('target check: %s' % e)
     ident = _identical(db)
     tiny = _tiny_moves(db)
     if ident or tiny:

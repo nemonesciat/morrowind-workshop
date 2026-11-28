@@ -1,19 +1,49 @@
 """Low-level readers for Morrowind / OpenMW data: plugins (.esm/.esp/.omwaddon),
 BSA archives and openmw.cfg. Read-only: nothing here ever writes to game files."""
+import codecs
 import mmap
 import os
 import struct
 
 import osplat
 
-ENC = 'cp1252'
+# The game's text (names, books, dialogue, scripts) is in the code page of the game's language: western
+# editions in Windows-1252, the Russian one in 1251, Polish and Czech in 1250. OpenMW is told which by
+# openmw.cfg's encoding= (win1250, win1251 or win1252, the last when there is none). ENC names a codec of our
+# own, 'mwtext', that follows that setting, so every .encode(ENC) and .decode(ENC) reads and writes the
+# game's text in its own code page. (Only Windows-1252 was ever used: a Cyrillic game's names came out as
+# nonsense and were saved back so.)
+CODEPAGES = {'win1250': 'cp1250', 'win1251': 'cp1251', 'win1252': 'cp1252'}
+_CODEPAGE = ['cp1252']
+
+
+def set_encoding(name):
+    """The game text's code page from openmw.cfg's encoding= value; the western one for anything unknown."""
+    _CODEPAGE[0] = CODEPAGES.get((name or '').strip().lower(), 'cp1252')
+    return _CODEPAGE[0]
+
+
+def encoding():
+    return _CODEPAGE[0]
+
+
+def _mwtext(name):
+    if name != 'mwtext':
+        return None
+    return codecs.CodecInfo(name='mwtext',
+                            encode=lambda s, errors='strict': codecs.lookup(_CODEPAGE[0]).encode(s, errors),
+                            decode=lambda b, errors='strict': codecs.lookup(_CODEPAGE[0]).decode(b, errors))
+
+
+codecs.register(_mwtext)
+ENC = 'mwtext'
 
 
 def zstr(b):
     i = b.find(b'\0')
     if i >= 0:
         b = b[:i]
-    return b.decode(ENC, 'replace')
+    return b.decode(_CODEPAGE[0], 'replace')      # (the code page itself: read millions of times, this is quicker)
 
 
 def iter_subrecords(data):
@@ -80,7 +110,7 @@ def bsa_file_list(path):
     out = []
     for o in name_offs:
         e = names.find(b'\0', o)
-        out.append(names[o:e].decode(ENC, 'replace').lower().replace('\\', '/'))
+        out.append(names[o:e].decode(_CODEPAGE[0], 'replace').lower().replace('\\', '/'))
     return out
 
 
@@ -97,7 +127,7 @@ def bsa_entries(path):
     out = []
     for n, o in enumerate(name_offs):
         e = names.find(b'\0', o)
-        out.append((names[o:e].decode(ENC, 'replace').lower().replace('\\', '/'),
+        out.append((names[o:e].decode(_CODEPAGE[0], 'replace').lower().replace('\\', '/'),
                     data_start + sizes[2 * n + 1], sizes[2 * n]))
     return out
 
@@ -176,6 +206,8 @@ def read_openmw_config(install_hint=None):
                     result['archives'].append(val)
                 elif key == 'groundcover':
                     result['groundcover'].append(val)       # grass plugins, drawn as groundcover
+                elif key == 'encoding':
+                    result['encoding'] = val.strip().lower()
                 elif key == 'fallback' and ',' in val:
                     # (Morrowind.ini's settings as OpenMW keeps them: the weather's colours by the hour, and more)
                     k, v = val.split(',', 1)
@@ -192,4 +224,5 @@ def read_openmw_config(install_hint=None):
     # data-local always has the highest priority
     if result.get('data_local') and os.path.isdir(result['data_local']):
         result['data'].append(result['data_local'])
+    result['codepage'] = set_encoding(result.get('encoding'))
     return result

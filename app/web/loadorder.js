@@ -36,6 +36,8 @@ function loRender(){
       <button class="btn primary" id="lo-save" ${LO.dirty ? '' : 'disabled'}>Save load order</button>
       <button class="btn" id="lo-revert" ${LO.dirty ? '' : 'disabled'}>Undo my changes</button>
       ${orderProblem ? '<button class="btn" id="lo-fix" title="Move plugins only as far as needed so every master loads before what needs it">Fix master order</button>' : ''}
+      <button class="btn" id="lo-sort" title="Sort by the rules: masters first, your own rules, the mlox rule files you added, the merged patch last. Moves as little as it can; Save to keep it">Sort</button>
+      <button class="btn" id="lo-rules" title="Your own rules (this loads before that) and mlox rule files">Rules…</button>
       <span class="msg">${LO.dirty ? 'Not saved yet.' : `Saved in OpenMW's <span title="${esc(I.cfg || 'openmw.cfg')}" style="cursor:help;border-bottom:1px dotted var(--faint)">openmw.cfg</span>. Each save makes a backup first.`}</span>
     </div>
     <table class="t lot"><tr><th style="width:26px"></th><th style="width:30px">On</th><th>#</th><th>Plugin</th><th>Author / description</th><th style="text-align:right">New</th><th style="text-align:right">Changes</th><th style="width:70px"></th></tr>`;
@@ -68,12 +70,47 @@ function loRender(){
   box.innerHTML = h;
   const save = $('#lo-save'); if (save) save.onclick = loSave;
   const rev = $('#lo-revert'); if (rev) rev.onclick = loadPlugins;
+  const so = $('#lo-sort'); if (so) so.onclick = async () => {
+    let r;
+    try { r = await post('/api/loadorder/sort', {order: LO.order}); }
+    catch (e){ toast(e.loading ? 'Still loading the game files: try again in a moment.' : e.message, !e.loading); return; }
+    if (!r.moved){ toast('Already in order by the rules' + (r.notes.length ? ': ' + r.notes.join('; ') : '.')); return; }
+    LO.order = r.sorted; loChanged();
+    toast(`${r.moved} moved by ${[r.rules ? `${r.rules} rule${r.rules === 1 ? '' : 's'} of yours` : '', r.mlox_files ? `${r.mlox_files} rules file${r.mlox_files === 1 ? '' : 's'}` : '', 'masters'].filter(Boolean).join(', ')}. Not saved yet${r.notes.length ? '. ' + r.notes.join('; ') : ''}.`);
+  };
+  const ru = $('#lo-rules'); if (ru) ru.onclick = loRulesModal;
   const fix = $('#lo-fix'); if (fix) fix.onclick = async () => {
     let r;
     try { r = await post('/api/loadorder/check', {order: LO.order}); }
     catch (e){ toast(e.loading ? 'Still loading the game files: try again in a moment.' : e.message, !e.loading); return; }
     LO.order = r.sorted; loChanged();
   };
+}
+// the sorting rules: your own (this loads before that) and mlox rule files (loadsort.py)
+async function loRulesModal(){
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" style="width:min(620px,94vw)"><h2>Sorting rules</h2><div id="lr-body"><span class="spin"></span></div>
+    <div class="msg err" id="lr-err"></div><div class="foot"><button class="btn primary" id="lr-x">Done</button></div></div>`;
+  document.body.appendChild(bg);
+  const q = s => bg.querySelector(s);
+  q('#lr-x').onclick = () => bg.remove(); bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  const opts = LO.order.map(n => `<option>${esc(n)}</option>`).join('');
+  const draw = R => {
+    q('#lr-body').innerHTML = `<p class="msg">Sort keeps masters first and the merged patch last, then follows these. Where rules disagree, yours win over a file's.</p>
+      <h3 style="margin:10px 0 4px">Yours</h3>
+      ${R.rules.length ? R.rules.map(([a, b], n) => `<div class="arow" style="display:flex;gap:8px;align-items:center;padding:3px 0"><span style="flex:1"><b>${esc(a)}</b> loads before <b>${esc(b)}</b></span><button class="xbtn" data-lrdel="${n}" title="Take this rule away">✕</button></div>`).join('') : '<div class="msg">None yet.</div>'}
+      <div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><select class="inp" id="lr-a" style="width:auto;max-width:220px">${opts}</select><span class="msg">loads before</span><select class="inp" id="lr-b" style="width:auto;max-width:220px">${opts}</select><button class="btn sm" id="lr-add">Add</button></div>
+      <h3 style="margin:14px 0 4px">Rules files</h3>
+      <div class="msg" style="margin-bottom:4px">mlox's files (mlox_base.txt, mlox_user.txt), if you have them: their order lists are followed.</div>
+      ${R.mlox.map((p, n) => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0"><span class="path" style="flex:1;word-break:break-all">${esc(p)}</span><button class="xbtn" data-lrfile="${n}" title="Stop using this file">✕</button></div>`).join('')}
+      <button class="btn sm" id="lr-pick" style="margin-top:4px">Add a rules file…</button>`;
+    const save = async ch => { q('#lr-err').textContent = ''; try { draw(await post('/api/loadorder/rules', ch)); } catch (e){ q('#lr-err').textContent = e.message; } };
+    q('#lr-add').onclick = () => { const a = q('#lr-a').value, b = q('#lr-b').value; if (a === b){ q('#lr-err').textContent = 'Choose two different plugins.'; return; } save({rules: [...R.rules, [a, b]]}); };
+    bg.querySelectorAll('[data-lrdel]').forEach(x => x.onclick = () => save({rules: R.rules.filter((_, n) => n !== +x.dataset.lrdel)}));
+    bg.querySelectorAll('[data-lrfile]').forEach(x => x.onclick = () => save({mlox: R.mlox.filter((_, n) => n !== +x.dataset.lrfile)}));
+    q('#lr-pick').onclick = () => save({pick: true});
+  };
+  try { draw(await post('/api/loadorder/rules', {})); } catch (e){ q('#lr-err').textContent = e.message; }
 }
 // the ⋯ menu of a plugin row: open the file as your mod (a .esp or .omwaddon that isn't your mod already;
 // adopt.py), browse what it adds

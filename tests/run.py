@@ -1,0 +1,167 @@
+"""Runs the Workshop's checks and says what passed.
+
+    python tests/run.py              everything (about ten minutes once the game is learnt)
+    python tests/run.py --quick      one window width, no long API checks
+    python tests/run.py --only ui    just the page tests (or: api)
+    python tests/run.py --widths 1366x768,1280x720
+
+Each check starts from a fresh page. The order matters for a few of them: the ones that need no mod open run
+first, then a test mod is made ("Tests <time>", in tests/.home) and the rest run with it open.
+Exit code 0 when everything passed."""
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+from harness import HERE, Browser, Server
+
+INSIDE = "#cell=balmora, caius cosades' house&3d=1"      # (an interior every Morrowind has)
+OUTSIDE = '#cell=%23-2,-9&3d=1'                          # (Seyda Neen's cell, outdoors)
+
+
+# (a place in 3D: wait until its things, models and textures stop arriving, at most a minute. A big load order streams
+# in for a while, and a check pressing buttons meanwhile saw a busy page answer late)
+SETTLE = '''(async () => {
+  const w = ms => new Promise(r => setTimeout(r, ms)), t0 = performance.now();
+  let last = -1, still = 0;
+  while (performance.now() - t0 < 60000 && still < 4){
+    await w(500);
+    const n = (typeof V3 !== 'undefined' && V3.objs ? V3.objs.size : 0) + (typeof TEX_Q !== 'undefined' ? TEX_Q.waiting.length + TEX_Q.active : 0);
+    still = n === last ? still + 1 : 0; last = n;
+  }
+  return true;
+})()'''
+
+
+def js(name):
+    with open(os.path.join(HERE, 'ui', name), encoding='utf-8') as f:
+        return f.read()
+
+
+# ---- what each page test returns, turned into a list of what went wrong (empty: passed)
+def judge_clicks(r):
+    return r.get('bad', []) if isinstance(r, dict) else ['no result: %r' % (r,)]
+
+
+def judge_reach(r):
+    # (Sky is greyed indoors on purpose: there is none)
+    return [p for p in r.get('problems', []) if 'sky toggles' not in p] if isinstance(r, dict) else ['no result: %r' % (r,)]
+
+
+def judge_tips(r):
+    bad = ['no tip: ' + k for k in r.get('missing', [])]
+    if not r.get('docked'): bad.append('the bar did not dock again')
+    if not r.get('floating'): bad.append('the bar did not float')
+    return bad
+
+
+def judge_align(r):
+    bad = []
+    for mode in ('names', 'icons'):
+        m = r.get(mode, {})
+        if m.get('iconTopsDiffer', 0) > 1: bad.append('%s: icons out of line by %s px' % (mode, m['iconTopsDiffer']))
+        if m.get('nameTopsDiffer', 0) > 1: bad.append('%s: names out of line by %s px' % (mode, m['nameTopsDiffer']))
+    return bad
+
+
+def judge_lock(r):
+    want = {'lockedOne': True, 'refLocked': True, 'selAllHasLocked': False, 'unlocked': True, 'backDock': True, 'fits': True}
+    return ['%s is %r' % (k, r.get(k)) for k, v in want.items() if r.get(k) != v]
+
+
+def judge_health(r):
+    bad = []
+    if not r.get('open'): bad.append('a finding did not open')
+    if (r.get('rows') or 0) < 2: bad.append('the Identical copies list is empty')
+    if r.get('select') != 'text': bad.append('report text cannot be selected')
+    if not r.get('topBtns'): bad.append('Copy report or Save as text missing')
+    if r.get('saveErr'): bad.append('Save as text: ' + r['saveErr'])
+    return bad
+
+
+def judge_classic(no_mod):
+    def j(r):
+        if not r.get('found'): return ['found nothing to click in the view']
+        bad = []
+        if no_mod:
+            if r.get('objTurned') or r.get('objMoved'): bad.append('something moved with no mod open')
+            if r.get('modalsAfterRight') or r.get('modalsAfterLeft'): bad.append('a window opened (start a mod?)')
+            if not r.get('yawChanged'): bad.append('right-drag did not look around')
+        elif not r.get('objTurned'):
+            bad.append('right-drag on the selected thing did not turn it')
+        return bad
+    return j
+
+
+def page_tests(widths, mod):
+    """(name, script, place, widths, judge) for each page test; `mod`: run with a mod open or without."""
+    if not mod:
+        return [('Health check lists and copying', 'health_check.js', '', widths[:1], judge_health),
+                ('Classic mouse, no mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(True))]
+    out = []
+    for w in widths:
+        out += [('Every tool clicked, outdoors', 'toolbar_clicks.js', OUTSIDE, [w], judge_clicks),
+                ('Every tool reachable, outdoors', 'toolbar_reach.js', OUTSIDE, [w], judge_reach)]
+    out += [('Every tool clicked, indoors', 'toolbar_clicks.js', INSIDE, widths[:1], judge_clicks),
+            ('Every tool reachable, indoors', 'toolbar_reach.js', INSIDE, widths[:1], judge_reach),
+            ('A tip on every button', 'tips.js', INSIDE, widths[:1], judge_tips),
+            ('Top menus over the 3D view', 'top_menus.js', OUTSIDE, widths, judge_clicks),
+            ('Bar buttons in line', 'align.js', INSIDE, widths[:1], judge_align),
+            ('Lock and hide in the Objects list', 'lock_and_hide.js', INSIDE, widths[:1], judge_lock),
+            ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False))]
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--only', choices=('ui', 'api'))
+    ap.add_argument('--quick', action='store_true')
+    ap.add_argument('--widths', default='1280x900,1600x900,1366x768')
+    a = ap.parse_args()
+    widths = [tuple(int(x) for x in w.split('x')) for w in a.widths.split(',')]
+    if a.quick: widths = widths[:1]
+    results = []
+
+    def report(name, bad, extra=''):
+        results.append((name, bad))
+        print('%-50s %s%s' % (name, 'PASS' if not bad else 'FAIL', (' ' + extra) if extra else ''), flush=True)
+        for b in bad[:12]:
+            print('      - ' + str(b))
+
+    started = time.time()
+    with Server() as srv:
+        br = Browser() if a.only != 'api' else None
+        try:
+            def run_pages(mod):
+                for name, script, place, ws, judge in page_tests(widths, mod):
+                    for w, h in ws:
+                        br.page(srv.port, place, w, h)
+                        if place:
+                            br.run(SETTLE)
+                        r = br.run(js(script))
+                        bad = [r['error']] if isinstance(r, dict) and 'error' in r and len(r) == 1 else judge(r or {})
+                        report('%s (%dx%d)' % (name, w, h), bad)
+
+            if br: run_pages(False)
+            mod = 'Tests %s' % time.strftime('%m%d%H%M%S')      # (letters, digits and a space only: the checks work out script names from it)
+            if a.only != 'api' or not a.quick:
+                srv.new_mod(mod)
+            if a.only != 'ui' and not a.quick:
+                for script in ('quests_on_the_map.py', 'person_card.py'):
+                    p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
+                                       capture_output=True, text=True, encoding='utf-8', errors='replace')
+                    fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]
+                    last = (p.stdout.strip().splitlines() or ['(no output)'])[-1]
+                    report(script[:-3].replace('_', ' '), fails or ([] if 'passed' in last else [last + p.stderr[-300:]]), last)
+            if br: run_pages(True)
+        finally:
+            if br: br.close()
+    failed = [n for n, b in results if b]
+    print('\n%d of %d passed in %d min%s' % (len(results) - len(failed), len(results), (time.time() - started) / 60,
+                                            '' if not failed else '; failed: ' + ', '.join(failed)))
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

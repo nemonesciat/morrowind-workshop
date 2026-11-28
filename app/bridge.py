@@ -458,7 +458,7 @@ def put_cell(db, body):
     name = '' if isinstance(raw, (list, tuple)) else str(raw or '').strip()
     if not name or name.startswith('#'):
         raise EditError('"cell" is an interior\'s name (outdoors, a cell\'s name goes through /api/cell/name).')
-    if len(name.encode('cp1252', 'replace')) > 63:
+    if len(name.encode('mwtext', 'replace')) > 63:
         raise EditError('An interior\'s name can be at most 63 characters.')
     subs = []
     for s in body.get('subs') or []:

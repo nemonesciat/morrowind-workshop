@@ -561,7 +561,7 @@ def _move_people(db, old, new):
     for rk, ref in orefs.items():
         for t, dat in ref['subs']:
             if t == 'ANAM':
-                head = (bytes(dat).split(b'\0')[0]).decode('cp1252', 'replace')
+                head = (bytes(dat).split(b'\0')[0]).decode('mwtext', 'replace')
                 break
         if head:
             break

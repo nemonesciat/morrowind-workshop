@@ -134,7 +134,7 @@ def decode_record(db, i):
             pending_entry = None
             continue
         if st == 'SCTX':
-            script_text = sd.decode('cp1252', 'replace').replace('\r\n', '\n')
+            script_text = sd.decode('mwtext', 'replace').replace('\r\n', '\n')
             script_edit = ed
             continue
         if st == 'SCDT' or st == 'SCVR' and tag == 'SCPT':

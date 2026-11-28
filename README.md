@@ -234,8 +234,13 @@ once, run in a separate process, and are cached.
     where they stand; `populate.py` proposes a cast and places it; `poplines.py` writes their lines.
   - **Game and people**: `link.py` and `link_scripts/` are the live link (OpenMW Lua scripts);
     `saves.py` reads OpenMW's saves for Play as; `together.py` and `upnp.py` are building together;
-    `uses.py` is the Use report; `verify.py` and `release.py` Get ready to share; `merge.py` Merge
-    mods; `ai.py` Write with AI; `mcpserver.py` the connection for coding agents.
+    `uses.py` is the Use report; `verify.py` and `release.py` Get ready to share, with `targetcheck.py`
+    for what a .esp holds that only OpenMW can use; `merge.py` Merge mods; `ai.py` Write with AI;
+    `mcpserver.py` the connection for coding agents.
+  - **Load order care**: `loadorder.py` reads and writes openmw.cfg's load order; `loadsort.py` sorts it
+    by rules; `conflicts.py` finds what plugins undo of each other and writes the merged patch;
+    `cleaner.py` takes identical copies out of a plugin; `ddsshrink.py` sends the 3D view smaller
+    textures.
   - In `app/web`: `panels.js` is the panel system, used by `worldpanels.js` (World map) and
     `pagepanels.js` (the other pages); `world3d.js` the 3D view; `planner.js` the room planner;
     `viewwin.js` and `objwin.js` the windows over the 3D view; `effects.js` the magic effect maker; `dialogue.js`, `convo.js` and `convbuild.js` the Dialogue
@@ -243,7 +248,9 @@ once, run in a separate process, and are cached.
     Dungeon card;
     `comfort.js` the status bar, right-click menus, Ctrl+K palette and shortcuts; `qol.js` the modder
     comforts; `setups.js` Play as and test setups; `pathedit.js` path grids by hand; `theme.js` the
-    themes, including your own.
+    themes, including your own; `conflicts.js` the conflicts in the Health check.
+- **`tests/`**: checks that click through the Workshop and check its server, on a Workshop of their own
+  (`python tests/run.py`; see [`tests/README.md`](tests/README.md)).
 - **`packaging/`**: everything that turns `app/` into the Windows installer.
   - `build.py` makes `packaging/out/Morrowind Workshop Setup.exe` and the portable zip.
   - `launcher.cs`, `appwindow.cs`, `setup.cs` and `common.cs` are the small Windows programs in it

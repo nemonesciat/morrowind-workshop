@@ -54,6 +54,9 @@ a{color:var(--gold2)}
    page tabs. Both rows keep one height at every window width; the page tabs keep their size and place (the main
    way round the Workshop); only the search gives way */
 header{display:flex;flex-direction:column;border-bottom:1px solid var(--line);background:var(--bg2)}
+/* (a menu open at the top is over everything, the docked tool bar too (z-index 70): it drew over the Help menu's
+   entries; the user, 2026-11-28. Only while one is open, so the header never covers a window's dimmed back) */
+header:has([style*="display: block"]){position:relative;z-index:80}
 .mbar{display:flex;align-items:center;gap:2px;height:34px;padding:0 10px;background:var(--bg3);border-bottom:1px solid var(--line);white-space:nowrap;min-width:0}
 /* the logo: a half Dwemer gear, MW over WS cut from straight strokes (web/logo.svg is the whole one, with
    WORKSHOP, in fixed colours, for pages outside the app) */
@@ -353,6 +356,10 @@ textarea.inp.code{font:12.5px/1.5 var(--mono);min-height:260px;white-space:pre}
 .omwmenu{display:none;position:absolute;right:0;top:calc(100% + 6px);width:330px;white-space:normal;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 40px #000c;z-index:60;padding:6px}
 .omwmenu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:8px 10px;border-radius:7px;cursor:pointer;font:inherit}
 .omwmenu button:hover{background:var(--hover)}
+.omwmenu .tm-sub .k{font-size:14px}
+.omwmenu .tm-fly{position:absolute;left:calc(100% + 2px);width:230px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 40px #000c;padding:6px;z-index:2}
+.omwmenu .tm-fly.left{left:auto;right:calc(100% + 2px)}
+.omwmenu .tm-fly .ck{display:inline-block;width:20px;color:var(--gold2)}
 .omwmenu button small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .filemenu{width:250px}
 .filemenu button{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:6px 10px}
@@ -1850,7 +1857,8 @@ function renderHealth(){
     const ix = H.issues.indexOf(i);
     if (i.items.length && i.items[0].same_as !== undefined){
       // (identical copies: each record, and the earlier file it repeats word for word)
-      h += `<div class="body"><div class="acts"><button class="btn sm" data-hcopy="${ix}" title="This list as plain text">⧉ Copy list</button></div><table class="t"><tr><th>Kind</th><th>Record</th><th>Same as in</th></tr>` +
+      const own = ['morrowind.esm', 'tribunal.esm', 'bloodmoon.esm'].includes(i.plugin.toLowerCase());
+      h += `<div class="body"><div class="acts"><button class="btn sm" data-hcopy="${ix}" title="This list as plain text">⧉ Copy list</button>${own ? '' : `<button class="btn sm" data-hclean="${esc(i.plugin)}" title="Take these copies, and empty copies of places, out of ${esc(i.plugin)}. A backup is kept first">🧹 Clean…</button>`}</div><table class="t"><tr><th>Kind</th><th>Record</th><th>Same as in</th></tr>` +
         i.items.map(it => `<tr><td class="ty">${esc(it.kind)}</td><td><span class="lnk" data-search="${esc(it.rec)}">${esc(it.rec)}</span></td><td class="path">${esc(it.same_as)}</td></tr>`).join('') + `</table>` +
         (i.items.length < healthDirtyN(i) ? `<div class="more">The first ${fmtN(i.items.length)} of ${fmtN(healthDirtyN(i))}.</div>` : '') + `</div>`;
     } else if (i.items.length){
@@ -1859,9 +1867,13 @@ function renderHealth(){
     }
     h += `</details>`;
   }
+  // (conflicts between plugins: web/conflicts.js, kept when the page is drawn again)
+  h += `<div id="conflictwrap">${typeof conflictsHtml === 'function' ? conflictsHtml() : ''}</div>`;
   h += `<h3 style="margin-top:28px;color:var(--muted);font-weight:500">Where your files are read from</h3><table class="t">` +
     H.sources.map(s => `<tr><td class="ty">${s.kind}</td><td class="path">${esc(s.path)}</td><td class="num" style="width:90px">${fmtN(s.files)}</td></tr>`).join('') +
-    `</table><p class="lead" style="margin-top:10px;font-size:12.5px">Settings read from: ${H.config.config_files.map(esc).join(' and ')}</p>`;
+    `</table><p class="lead" style="margin-top:10px;font-size:12.5px">Settings read from: ${H.config.config_files.map(esc).join(' and ')}</p>` +
+    // (the game text's code page, openmw.cfg's encoding=: a Russian, Polish or Czech game needs its own)
+    `<p class="lead" style="font-size:12.5px" title="openmw.cfg's encoding= line: win1252 for English, French, German, Italian and Spanish games, win1251 for Russian, win1250 for Polish and Czech">Game text read as: ${esc({cp1250: 'Central European (win1250)', cp1251: 'Cyrillic (win1251)', cp1252: 'Western European (win1252)'}[H.config.codepage] || 'Western European (win1252)')}${H.config.encoding ? '' : ', as openmw.cfg names none'}</p>`;
   $('#healthwrap').innerHTML = h;
 }
 // (the count in "123 records are exact copies…", for "the first 2000 of …")
@@ -1883,12 +1895,49 @@ function healthText(){
     for (const f of H.verify.findings) lines.push(`  [${f.sev}] ${f.text}`);
     lines.push('');
   }
+  if (typeof conflictsText === 'function' && conflictsText()) lines.push(conflictsText(), '');
   lines.push('Files read from:', ...H.sources.map(s => `  ${s.kind}\t${s.path}\t${s.files}`));
   return lines.join('\n').replace(/\n/g, '\r\n');
 }
 async function healthCopy(text, what){
   try { await navigator.clipboard.writeText(text); toast(`Copied ${what}.`); }
   catch (e){ toast('The copy was refused: use Save as text instead.', true); }
+}
+// (a backup's time, 20261128-092329, as 28 Nov 09:23)
+function cleanWhen(w){
+  const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(w || ''); if (!m) return w;
+  return `${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1]} ${m[4]}:${m[5]}`;
+}
+// cleaning a plugin of its identical copies and empty place copies (cleaner.py): what would go, then do it
+async function cleanModal(plugin){
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" style="width:min(560px,94vw)"><h2>Clean ${esc(plugin)}</h2><div id="cl-body"><span class="spin"></span> Looking…</div>
+    <div class="msg err" id="cl-err" style="margin-top:8px"></div>
+    <div class="foot"><button class="btn" id="cl-cancel">Cancel</button><button class="btn primary" id="cl-ok" disabled>Clean</button></div></div>`;
+  document.body.appendChild(bg);
+  const q = s => bg.querySelector(s), close = () => bg.remove();
+  q('#cl-cancel').onclick = close; bg.onclick = e => { if (e.target === bg) close(); };
+  let pv;
+  try { pv = await post('/api/clean/plan', {plugin}); }
+  catch (e){ q('#cl-body').innerHTML = ''; q('#cl-err').textContent = e.message; return; }
+  const n = pv.identical + pv.junk;
+  q('#cl-body').innerHTML = n ? `<p class="msg">Takes out what this plugin repeats exactly from the files loaded before it. Nothing it changes is touched.</p>
+      <table class="t"><tr><td>Identical copies</td><td class="num">${fmtN(pv.identical)}</td><td class="msg">${pv.kinds.slice(0, 6).map(([k, c]) => `${esc(k)} ${fmtN(c)}`).join(', ')}</td></tr>
+      <tr><td>Empty copies of places</td><td class="num">${fmtN(pv.junk)}</td><td class="msg">no objects, settings as before</td></tr></table>
+      <p class="msg sev-warning" style="margin-top:10px">${esc(plugin)} is changed where it is. A copy of it as it is now is kept first; <b>Restore</b> puts it back.</p>`
+    : `<p class="msg">Nothing to take out: ${esc(plugin)} repeats nothing exactly.</p>`;
+  if (pv.backups.length) q('#cl-body').insertAdjacentHTML('beforeend', `<p class="msg" style="margin-top:8px">Kept before an earlier cleaning: ${pv.backups.slice(0, 3).map(b => `<button class="btn sm" data-clrest="${esc(b.file)}" title="Put this copy back in place of ${esc(plugin)}">↺ Restore ${esc(cleanWhen(b.when))}</button>`).join(' ')}</p>`);
+  q('#cl-ok').disabled = !n;
+  const after = async msg => { close(); toast(msg); for (let k = 0; k < 120; k++){ await new Promise(r => setTimeout(r, 1000)); try { const st = await api('/api/status'); if (st.state === 'ready') break; } catch (e){} } loadHealth(); };
+  q('#cl-ok').onclick = async () => {
+    q('#cl-ok').disabled = true; q('#cl-err').textContent = '';
+    try { const r = await post('/api/clean/apply', {plugin}); after(`Cleaned ${plugin}: ${fmtN(r.removed)} taken out. Reading the game again…`); }
+    catch (e){ q('#cl-err').textContent = e.message; q('#cl-ok').disabled = false; }
+  };
+  bg.querySelectorAll('[data-clrest]').forEach(b => b.onclick = async () => {
+    try { await post('/api/clean/restore', {plugin, file: b.dataset.clrest}); after(`${plugin} put back as it was. Reading the game again…`); }
+    catch (e){ q('#cl-err').textContent = e.message; }
+  });
 }
 function verifyHtml(v){
   const n = v.counts, sevName = {error: 'Needs fixing', warning: 'Worth a look', info: 'Good to know'};
@@ -1914,6 +1963,7 @@ $('#healthwrap').addEventListener('click', e => {
     a.download = `health check ${new Date().toISOString().slice(0, 10)}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     return;
   }
+  const hk = e.target.closest('[data-hclean]'); if (hk){ cleanModal(hk.dataset.hclean); return; }
   const hc = e.target.closest('[data-hcopy]'); if (hc){ healthCopy(healthIssueText(H.issues[+hc.dataset.hcopy]).replace(/\n/g, '\r\n'), 'the list'); return; }
   if (e.target.closest('#verify-doorface')){ api('/api/doors/face', {method: 'POST', body: '{}'}).then(r => { toast(`${r.set} door arrival${r.set === 1 ? '' : 's'} set at their doors`); runVerify(); }).catch(err => toast(err.message)); return; }
   const vg = e.target.closest('[data-vgo]'); if (vg){ showView('browse'); openRecord(+vg.dataset.vgo, true); return; }
@@ -5735,6 +5785,7 @@ poll();
 <script src="/web/refprops.js"></script>
 <script src="/web/objwin.js"></script>
 <script src="/web/thingcard.js"></script>
+<script src="/web/conflicts.js"></script>
 <script src="/web/comfort.js"></script>
 <script src="/web/ctxmenu.js"></script>
 <script src="/web/secretdoor.js"></script>

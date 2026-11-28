@@ -102,7 +102,7 @@ def _reached(db, ids):
         if rec['tag'] in ('SCPT', 'INFO'):
             for t, d in iter_subrecords(unb64(rec['data'])):
                 if t in ('SCTX', 'BNAM'):
-                    texts.append(bytes(d).decode('cp1252', 'replace').lower())
+                    texts.append(bytes(d).decode('mwtext', 'replace').lower())
     for s in getattr(p, 'lua', None) or []:
         texts.append((s.get('text') or '').lower())
     blob = '\n'.join(texts)

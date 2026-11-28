@@ -289,8 +289,8 @@ def write(db):
         data = join_subs(hdr) + b'NAM0' + struct.pack('<II', 4, len(refs)) + b''.join(refs)
         body.append(b'CELL' + struct.pack('<III', len(data), 0, 0) + data)
         n_rec += 1
-    hedr = struct.pack('<fI', 1.3, 0) + p.author.encode('cp1252', 'replace')[:31].ljust(32, b'\0') + \
-        ('Groundcover for %s' % p.plugin).encode('cp1252', 'replace')[:255].ljust(256, b'\0') + struct.pack('<I', n_rec)
+    hedr = struct.pack('<fI', 1.3, 0) + p.author.encode('mwtext', 'replace')[:31].ljust(32, b'\0') + \
+        ('Groundcover for %s' % p.plugin).encode('mwtext', 'replace')[:255].ljust(256, b'\0') + struct.pack('<I', n_rec)
     head = [b'HEDR' + struct.pack('<I', len(hedr)) + hedr]
     for name, size in masters:
         mb = zs(name)

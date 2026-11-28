@@ -77,7 +77,11 @@ async function qmOpen(key, form){
   if (typeof SCN !== 'undefined' && SCN.ed && SCN.ed.dock){ if (typeof scnLeave === 'function' && !scnLeave()) return; }
   if (typeof pageOn === 'function' && !pageOn('world')) showView('world');
   if (typeof V3 !== 'undefined' && !V3.on && typeof v3Enable === 'function') await v3Enable(true);
+  // (each open and close numbered: an open still waiting on the server when the dock was closed again doesn't
+  // bring it back when the answer comes; with a big load order, Quests clicked twice left it open, 2026-11-28)
+  const gen = QM.gen = (QM.gen || 0) + 1;
   await qmList();
+  if (QM.gen !== gen) return;
   QM.key = key || QM.key || (qmRecent()[0] && qmRecent()[0].key) || (QM.list[0] && QM.list[0].key) || null;
   QM.form = form || null;
   qmDock();
@@ -85,7 +89,9 @@ async function qmOpen(key, form){
 }
 async function qmLoad(){
   QM.d = null;
+  const gen = QM.gen;
   if (QM.key){ try { QM.d = await api('/api/quest/map?' + new URLSearchParams({key: QM.key, near: W.key || ''})); qmRemember(QM.d.quest); } catch (e){ toast(e.message, true); QM.key = null; } }
+  if (QM.gen !== gen) return;                      // (closed meanwhile)
   qmDock(); qmRender(); qmMarks3D();
   if (typeof v3Tools === 'function' && typeof V3 !== 'undefined' && V3.on) v3Tools();
 }
@@ -184,7 +190,7 @@ async function qmPicker(anchor, onPick, title){
 
 function qmClose(){
   const d = $('#qm-dock'); if (d) d.style.display = 'none';
-  QM.dock = false; QM.form = null;
+  QM.dock = false; QM.form = null; QM.gen = (QM.gen || 0) + 1;
   if (typeof V3 !== 'undefined' && V3.qmGroup && V3.scene){ V3.scene.remove(V3.qmGroup); V3.qmGroup = null; }
   if (typeof v3Tools === 'function' && typeof V3 !== 'undefined' && V3.on) v3Tools();
 }

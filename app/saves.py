@@ -43,7 +43,7 @@ def _header(path, want_picture=False):
         st, ss = body[p:p + 4], struct.unpack_from('<I', body, p + 4)[0]
         v = body[p + 8:p + 8 + ss]
         p += 8 + ss
-        txt = lambda: v.split(b'\x00')[0].decode('cp1252', 'replace')
+        txt = lambda: v.split(b'\x00')[0].decode('mwtext', 'replace')
         if st == b'PLNA':
             out['name'] = txt()
         elif st == b'PLLE' and ss >= 4:
@@ -128,7 +128,7 @@ def _join(subs):
 def cell_id(name=None, grid=None):
     """A cell as an OpenMW save writes it: an interior by its name, an exterior by its grid (x, y)."""
     if name:
-        return b'\x02' + name.encode('cp1252', 'replace')
+        return b'\x02' + name.encode('mwtext', 'replace')
     return b'\x06' + struct.pack('<ii', int(grid[0]), int(grid[1]))
 
 
@@ -161,7 +161,7 @@ def moved_copy(save, pos, name=None, grid=None, cell_label=''):
             subs = _subs(body)
             for s in subs:
                 if s[0] == b'PLCE' and cell_label:
-                    s[1] = cell_label.encode('cp1252', 'replace') + b'\x00'
+                    s[1] = cell_label.encode('mwtext', 'replace') + b'\x00'
                 elif s[0] == b'DESC':
                     s[1] = PLAY_DESC.encode('cp1252') + b'\x00'
             body = _join(subs)
