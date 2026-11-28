@@ -22,9 +22,11 @@ function olCss(){
   .ol-bar{display:flex;gap:4px;align-items:center;padding:0 6px 4px}
   .ol-bar input{flex:1;min-width:0}
   .ol-bar .n{color:var(--faint);font-size:11px;white-space:nowrap}
-  .ol-head,.ol-r{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 40px minmax(0,.75fr);gap:6px;padding:2px 8px;align-items:center}
+  .ol-head,.ol-r{display:grid;grid-template-columns:var(--olc,minmax(0,1.25fr) minmax(0,1fr) 40px minmax(0,.75fr));gap:6px;padding:2px 8px;align-items:center}
   .ol-head{color:var(--faint);font-size:11px;border-bottom:1px solid var(--line);user-select:none}
-  .ol-head span{cursor:pointer;white-space:nowrap;overflow:hidden}
+  .ol-head span{cursor:pointer;white-space:nowrap;overflow:hidden;position:relative}
+  .ol-head i{position:absolute;top:0;right:0;bottom:0;width:6px;cursor:col-resize;border-right:1px solid var(--line)}
+  .ol-head i:hover{border-right-color:var(--gold)}
   .ol-head span:hover{color:var(--text)}
   .ol-head span.on{color:var(--gold2)}
   .ol-rows{flex:1;min-height:0;overflow:auto}
@@ -51,22 +53,47 @@ function olState(it){
 }
 function olKeep(it){
   if (it.id !== 'olist') return;
-  const {type, sort, q, mine} = it.state;
-  try { localStorage.setItem('ws-olist', JSON.stringify({type, sort, q, mine})); } catch (e){}
+  const {type, sort, q, mine, cols} = it.state;
+  try { localStorage.setItem('ws-olist', JSON.stringify({type, sort, q, mine, cols})); } catch (e){}
+}
+
+// the columns' widths: the edge right of each heading dragged (the last column takes what's left); a double-click
+// on an edge puts them back as they were
+function olColsCss(st){
+  return st.cols ? st.cols.map(w => w + 'px').join(' ') + ' minmax(0,1fr)' : '';
+}
+function olColsBind(it, el){
+  const st = it.state, ol = el.querySelector('.ol'), head = el.querySelector('.ol-head');
+  head.querySelectorAll('[data-olw]').forEach(g => {
+    g.onclick = e => e.stopPropagation();
+    g.ondblclick = e => { e.stopPropagation(); delete st.cols; ol.style.removeProperty('--olc'); olKeep(it); };
+    g.onpointerdown = e => {
+      e.preventDefault(); e.stopPropagation();
+      const spans = [...head.querySelectorAll('[data-ols]')], i = +g.dataset.olw;
+      const start = st.cols ? st.cols.slice() : spans.slice(0, 3).map(s => Math.round(s.getBoundingClientRect().width));
+      const x0 = e.clientX;
+      g.setPointerCapture(e.pointerId);
+      g.onpointermove = m => {
+        st.cols = start.slice(); st.cols[i] = Math.max(16, Math.round(start[i] + m.clientX - x0));
+        ol.style.setProperty('--olc', olColsCss(st));
+      };
+      g.onpointerup = () => { g.onpointermove = g.onpointerup = null; olKeep(it); };
+    };
+  });
 }
 
 function olRender(it){
   olCss();
   const st = olState(it), el = it.el;
   const cols = [['id', 'ID'], ['name', 'Name'], ['uses', 'Used'], ['plugin', 'Mod']];
-  el.innerHTML = `<div class="ol">
+  el.innerHTML = `<div class="ol" style="${st.cols ? '--olc:' + olColsCss(st) : ''}">
     <div class="ol-types">${OL_TYPES.map(([k, v]) => `<button data-olt="${k}" class="${st.type === k ? 'on' : ''}">${v}</button>`).join('')}</div>
     <div class="ol-bar"><button class="btn sm ${STAMP.on ? 'primary' : ''}" data-olstamp title="On: a click on a row picks it up to place, one click each; off: drag a row, or double-click it">✚ Place</button>
       <input class="inp" data-olq placeholder="Filter…" value="${esc(st.q || '')}">
       <label title="Only what your mod adds"><input type="checkbox" data-olmine ${st.mine ? 'checked' : ''}> Mine</label><span class="n" data-oln></span></div>
     ${STAMP.on ? `<div class="ol-bar"><label title="Stand it on the slope of the ground"><input type="checkbox" data-olstampo="lean" ${STAMP.lean ? 'checked' : ''}> Lean with the ground</label>
       <label title="Each one turned its own way"><input type="checkbox" data-olstampo="rand" ${STAMP.rand ? 'checked' : ''}> Random turn</label></div>` : ''}
-    <div class="ol-head">${cols.map(([k, v]) => `<span data-ols="${k}" class="${(st.sort || '').replace('-', '') === k ? 'on' : ''}" title="Sort by ${v.toLowerCase()}">${v}${st.sort === k ? ' ▴' : st.sort === '-' + k ? ' ▾' : ''}</span>`).join('')}</div>
+    <div class="ol-head">${cols.map(([k, v], j) => `<span data-ols="${k}" class="${(st.sort || '').replace('-', '') === k ? 'on' : ''}" title="Sort by ${v.toLowerCase()}">${v}${st.sort === k ? ' ▴' : st.sort === '-' + k ? ' ▾' : ''}${j < 3 ? `<i data-olw="${j}" title="Drag to widen or narrow; double-click for the usual widths"></i>` : ''}</span>`).join('')}</div>
     <div class="ol-rows" data-olrows></div></div>`;
   el.querySelectorAll('[data-olt]').forEach(b => b.onclick = () => { st.type = b.dataset.olt; olKeep(it); PNL.retitle('world', it.id); olRender(it); });
   el.querySelectorAll('[data-ols]').forEach(b => b.onclick = () => {
@@ -74,6 +101,7 @@ function olRender(it){
     st.sort = k === 'uses' ? 'uses' : st.sort === k ? '-' + k : k;
     olKeep(it); olRender(it);
   });
+  olColsBind(it, el);
   el.querySelector('[data-olstamp]').onclick = () => {
     STAMP.on = !STAMP.on; stampSave();
     if (!STAMP.on && W.mode === 'place') setMode(null);
@@ -154,7 +182,7 @@ function olPlace(x){
 // the panel, on the World map (worldpanels.js calls this once its space is made)
 function olPanels(){
   PNL.define('world', 'olist', {title: 'Object list', icon: '📋', home: 'left', multi: true, w: 380, h: 560,
-    cloneState: it => ({type: it.state.type, sort: it.state.sort}),
+    cloneState: it => ({type: it.state.type, sort: it.state.sort, cols: it.state.cols}),
     titleFor: it => { const k = it.state && it.state.type != null ? it.state.type : 'STAT'; return k ? OL_LABEL[k] || 'Object list' : 'All objects'; },
     render: it => olRender(it), onShow: it => { if (!it.el.querySelector('.ol')) olRender(it); }});
 }
