@@ -72,9 +72,9 @@ topMenu('#viewbtn', 'viewmenu', () => {
     typeof TH_THEMES !== 'undefined' ? {label: 'Theme', sub: () => {
       const now = thGet().theme;
       return [...Object.entries(TH_THEMES).map(([k, v]) => ({label: v.label, tip: v.about, on: now === k, run: () => thUse(k)})), '-',
-        {label: 'Your own…', tip: 'Your own colours and fonts, in Settings', on: now === 'custom', run: () => { thUse('custom'); showView('settings'); }}];
-    }} : null,
-    {label: 'Look and theme…', run: () => showView('settings')}];
+        {label: 'Custom', tip: 'Your own colours and fonts', on: now === 'custom', run: () => thUse('custom')}, '-',
+        {label: 'Settings…', tip: 'Make your own theme, fonts and text size', run: () => showView('settings')}];
+    }} : {label: 'Settings…', run: () => showView('settings')}];
 });
 $('#helpmenu').addEventListener('click', e => {
   const b = e.target.closest('[data-help]'); if (!b) return;
