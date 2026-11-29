@@ -2218,6 +2218,12 @@ async function fileOpen(){
   } catch (e){ toast(e.message, true); }
   finally { FILE_PICKING = false; }
 }
+// File > Close: no mod open, as on a first start (unsaved changes asked about first, as on switching)
+async function fileClose(){
+  rememberSelection();
+  try { await post('/api/project/close', {}); toast('Closed. Reading your data…'); setTimeout(poll, 300); }
+  catch (e){ if (!e.cancelled) toast(e.message, true); }
+}
 async function fileSwitch(name){
   rememberSelection();
   try { await post('/api/project/open', {name}); toast('Switched to ' + name + '. Reading your data…'); setTimeout(poll, 300); }
@@ -5626,6 +5632,7 @@ $('#filebtn').onclick = e => {
   m.innerHTML = `<button data-op="new">New mod…</button>
     <button data-op="open" title="Any .esp or .omwaddon, or one of your mods">Open…<span class="k">${fileKey('open')}</span></button>
     <div class="filerow"><button data-op="recent">Open recent<span class="k">▸</span></button><div class="filesub" id="filerecent"></div></div>
+    <button data-op="close"${off} title="No mod open, as on a first start; nothing is deleted. Open it again from Open recent">Close</button>
     <hr>
     <button data-op="save"${off} title="Writes your changes into the mod and its plugin file. Until then they are held here, with Undo">Save<span class="k">${fileKey('save')}</span></button>
     <button data-op="saveas"${off} title="Everything into a new mod and plugin file, and you carry on in the copy. The original stays as last saved">Save as…</button>
@@ -5662,7 +5669,7 @@ $('#filemenu').addEventListener('click', e => {
   const b = e.target.closest('button[data-op]'); if (!b || b.disabled) return;
   if (b.dataset.op === 'recent'){ $('#filerecent').classList.toggle('on'); return; }
   $('#filemenu').style.display = 'none';
-  ({new: () => projectModal(true), open: fileOpen, save: () => fileSave(), saveversion: () => saveVersion(), saveas: saveAsModal, versions: versionsModal, merge: () => mergeModal(), mergefile: mergeFile,
+  ({new: () => projectModal(true), open: fileOpen, close: fileClose, save: () => fileSave(), saveversion: () => saveVersion(), saveas: saveAsModal, versions: versionsModal, merge: () => mergeModal(), mergefile: mergeFile,
     folder: async () => { try { await post('/api/mods/show', {}); } catch (err){ toast(err.message, true); } },
     mods: modsModal, share: () => showView('release')})[b.dataset.op]();
 });
@@ -5782,6 +5789,7 @@ poll();
 <script src="/web/placecheck.js"></script>
 <script src="/web/worldpanels.js"></script>
 <script src="/web/objlists.js"></script>
+<script src="/web/cellist.js"></script>
 <script src="/web/stamp.js"></script>
 <script src="/web/refprops.js"></script>
 <script src="/web/objwin.js"></script>

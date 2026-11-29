@@ -70,6 +70,27 @@ def judge_lock(r):
     return ['%s is %r' % (k, r.get(k)) for k, v in want.items() if r.get(k) != v]
 
 
+def judge_cells(r):
+    bad = []
+    if not r.get('open'): bad.append('the panel did not open')
+    if (r.get('interiors') or 0) < 100 or not r.get('allInteriors'): bad.append('interiors: %r' % r.get('interiors'))
+    if not any('caius' in x.lower() for x in r.get('filtered') or []): bad.append('the filter found %r' % r.get('filtered'))
+    if not r.get('more'): bad.append('no more rows on scrolling')
+    if (r.get('exteriors') or 0) < 100 or not r.get('allOutdoor'): bad.append('outdoor cells: %r' % r.get('exteriors'))
+    if not r.get('regionShown'): bad.append('no regions shown')
+    if r.get('cols') != 2: bad.append('the column did not widen')
+    if not r.get('fits'): bad.append('rows wider than the panel')
+    if 'caius' not in (r.get('opened') or ''): bad.append('double-click opened %r' % r.get('opened'))
+    return bad
+
+
+def judge_close(r):
+    want = {'offered': True, 'closed': True, 'greyedAfter': True, 'reopened': True, 'errors': []}
+    bad = ['%s is %r' % (k, r.get(k)) for k, v in want.items() if r.get(k) != v]
+    if r.get('asked') != r.get('unsaved'): bad.append('unsaved %r but asked %r' % (r.get('unsaved'), r.get('asked')))
+    return bad
+
+
 def judge_health(r):
     bad = []
     if not r.get('open'): bad.append('a finding did not open')
@@ -109,7 +130,9 @@ def page_tests(widths, mod):
             ('Top menus over the 3D view', 'top_menus.js', OUTSIDE, widths, judge_clicks),
             ('Bar buttons in line', 'align.js', INSIDE, widths[:1], judge_align),
             ('Lock and hide in the Objects list', 'lock_and_hide.js', INSIDE, widths[:1], judge_lock),
-            ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False))]
+            ('The Cells list', 'cell_list.js', OUTSIDE, widths[:1], judge_cells),
+            ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
+            ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]
     return out
 
 
@@ -152,7 +175,7 @@ def main():
             if a.only != 'api' or not a.quick:
                 srv.new_mod(mod)
             if a.only != 'ui' and not a.quick:
-                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py'):
+                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'close_mod.py'):
                     p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                     fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]

@@ -248,7 +248,7 @@ once, run in a separate process, and are cached.
     Dungeon card;
     `comfort.js` the status bar, right-click menus, Ctrl+K palette and shortcuts; `qol.js` the modder
     comforts; `setups.js` Play as and test setups; `pathedit.js` path grids by hand; `theme.js` the
-    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check.
+    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map.
 - **`tests/`**: checks that click through the Workshop and check its server, on a Workshop of their own
   (`python tests/run.py`; see [`tests/README.md`](tests/README.md)).
 - **`packaging/`**: everything that turns `app/` into the Windows installer.

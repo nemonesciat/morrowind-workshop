@@ -7,7 +7,7 @@ const WP = {places: (() => { try { return JSON.parse(localStorage.getItem('ws-pl
 const WP_PRESETS = {
   // (2.9.20, an editor's layout, the user's pick from a preview: things to place over what is in this place on the
   // left, the selected thing on the right; the first layout for someone new)
-  'Editor': {left: {size: 320, groups: [{tabs: ['olist'], on: 'olist', grow: 1.1}, {tabs: ['objs'], on: 'objs', grow: 1}]},
+  'Editor': {left: {size: 320, groups: [{tabs: ['olist'], on: 'olist', grow: 1.1}, {tabs: ['objs', 'cells'], on: 'objs', grow: 1}]},
              right: {size: 320, groups: [{tabs: ['sel', 'place', 'sky', 'land', 'paths'], on: 'sel', grow: 1}]},
              bottom: {size: 200, groups: []}, floats: []},
   'Building': {right: {size: 340, groups: [{tabs: ['place', 'sel', 'objs', 'sky', 'land', 'paths'], on: 'place', grow: 1}]},
@@ -32,6 +32,7 @@ function worldPanelsInit(){
     onFull: on => { const b = $('#w-full'); if (b){ b.classList.toggle('on', on); b.title = on ? 'Back from full view' : 'Full view: only the map or 3D, its buttons and windows'; } },
   });
   if (typeof olPanels === 'function') olPanels();      // (Object lists: objlists.js)
+  if (typeof clPanels === 'function') clPanels();      // (the Cells list: cellist.js)
   if (typeof pcPanels === 'function') pcPanels();      // (a person's or container's card in a window: person.js)
   const scan = it => { if (typeof v3ThumbScan === 'function') v3ThumbScan(it.el); };
   PNL.define('world', 'place', {title: 'Place', cls: 'wside', onShow: scan});

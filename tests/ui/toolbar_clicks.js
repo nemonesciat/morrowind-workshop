@@ -43,6 +43,8 @@
   for (const k of ['create', 'style', 'quests', W.ext ? 'land' : 'extend']) ok('Make shows ' + k, hit(open()[0].querySelector(`[data-v3="${k}"]`)));
   const qm0 = typeof QM !== 'undefined' && !!QM.dock;
   await press(open()[0].querySelector('[data-v3="quests"]'), 900);
+  // (on a first start the quests are still being read: the maker opens once they are, so up to 8 s)
+  for (let t = 0; t < 32 && !(typeof QM !== 'undefined' && !!QM.dock !== qm0); t++) await wait(250);
   ok('Make › Quests opens the quest maker and closes the menu', open().length === 0 && typeof QM !== 'undefined' && !!QM.dock !== qm0);
   await press(q('[data-v3="makemenu"]')); await press(open()[0].querySelector('[data-v3="quests"]'), 900);
   ok('Make › Quests again closes it', typeof QM !== 'undefined' && !!QM.dock === qm0);

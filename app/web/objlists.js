@@ -58,26 +58,26 @@ function olKeep(it){
 }
 
 // the columns' widths: the edge right of each heading dragged (the last column takes what's left); a double-click
-// on an edge puts them back as they were
+// on an edge puts them back as they were (the Cells list's too: cellist.js)
 function olColsCss(st){
   return st.cols ? st.cols.map(w => w + 'px').join(' ') + ' minmax(0,1fr)' : '';
 }
-function olColsBind(it, el){
+function olColsBind(it, el, keep = olKeep){
   const st = it.state, ol = el.querySelector('.ol'), head = el.querySelector('.ol-head');
   head.querySelectorAll('[data-olw]').forEach(g => {
     g.onclick = e => e.stopPropagation();
-    g.ondblclick = e => { e.stopPropagation(); delete st.cols; ol.style.removeProperty('--olc'); olKeep(it); };
+    g.ondblclick = e => { e.stopPropagation(); delete st.cols; ol.style.removeProperty('--olc'); keep(it); };
     g.onpointerdown = e => {
       e.preventDefault(); e.stopPropagation();
       const spans = [...head.querySelectorAll('[data-ols]')], i = +g.dataset.olw;
-      const start = st.cols ? st.cols.slice() : spans.slice(0, 3).map(s => Math.round(s.getBoundingClientRect().width));
+      const start = st.cols ? st.cols.slice() : spans.slice(0, -1).map(s => Math.round(s.getBoundingClientRect().width));
       const x0 = e.clientX;
       g.setPointerCapture(e.pointerId);
       g.onpointermove = m => {
         st.cols = start.slice(); st.cols[i] = Math.max(16, Math.round(start[i] + m.clientX - x0));
         ol.style.setProperty('--olc', olColsCss(st));
       };
-      g.onpointerup = () => { g.onpointermove = g.onpointerup = null; olKeep(it); };
+      g.onpointerup = () => { g.onpointermove = g.onpointerup = null; keep(it); };
     };
   });
 }

@@ -73,7 +73,7 @@ class _EditLock:
 
 # (what Undo, Redo or another mod would pull from under a town being made while it lets other clicks in)
 WHOLE_MOD = ('/api/undo', '/api/redo', '/api/undo_group', '/api/undo_entry', '/api/revert', '/api/backups/restore',
-             '/api/project/open', '/api/project/new', '/api/project/adopt', '/api/project/merge', '/api/project/saveas',
+             '/api/project/open', '/api/project/new', '/api/project/adopt', '/api/project/merge', '/api/project/saveas', '/api/project/close',
              '/api/project/enable', '/api/adopt/pick', '/api/group', '/api/unsaved/recover', '/api/unsaved/discard')
 
 
@@ -907,7 +907,8 @@ class Handler(BaseHTTPRequestHandler):
                 only = fx_records() if 'FX' in types else None
                 types = [t for t in types if t != 'FX']
                 self._json(db.search(q.get('q', ''), types, q.get('plugin'), int(q.get('offset', 0)),
-                                     min(int(q.get('limit', 200)), 1000), sort=q.get('sort', ''), only=only))
+                                     min(int(q.get('limit', 200)), 1000), sort=q.get('sort', ''), only=only,
+                                     kind=q.get('kind', '')))
             elif u.path == '/api/search/fxdone':
                 self._json({'done': _fx_recs['done'], 'of': _fx_recs['of']})
             elif u.path == '/api/record':
@@ -3304,10 +3305,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({'ok': True, 'redone': editing.note_label(db.project, redone),
                                        'depth': editing.undo_depth(db), 'redo_depth': editing.redo_depth(db),
                                        'touched': editing.touched(db)})
-                if u.path in ('/api/project/new', '/api/project/open', '/api/project/adopt'):
+                if u.path in ('/api/project/new', '/api/project/open', '/api/project/adopt', '/api/project/close'):
                     if editing.unsaved(db):
                         if not body.get('discard'):
-                            raise editing.Unsaved('Opening another mod: your mod has unsaved changes.', 'leave')
+                            raise editing.Unsaved(('Closing your mod' if u.path == '/api/project/close' else 'Opening another mod')
+                                              + ': your mod has unsaved changes.', 'leave')
                         editing.throw_away(db)          # ("Don't save": the mod's files stay as they were saved)
                     _end_together()
                     editing.flush(db)       # (the mod being left is written out first)
@@ -3356,6 +3358,19 @@ class Handler(BaseHTTPRequestHandler):
                     db.project = Project(path)
                     db.state = 'loading'
                     db.load_async()
+                    return self._json({'ok': True, 'reload': True})
+                if u.path == '/api/project/close':
+                    # File > Close: no mod open, as on a first start; nothing is deleted (a tester, 2026-11-28: "you have
+                    # create but no close")
+                    s = load_settings()
+                    s.pop('project', None)
+                    save_settings(s)
+                    _projmod.save_pending()
+                    import background
+                    background.project_path[0] = None
+                    db.project = None
+                    db.state = 'loading'
+                    db.load_async()     # (the mod's plugin goes back to being read as the load order has it)
                     return self._json({'ok': True, 'reload': True})
                 if u.path == '/api/project/enable':
                     editing.need_saved(db, 'Adding it to the load order')      # (the game loads the file as saved)
