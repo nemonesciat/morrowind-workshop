@@ -344,6 +344,7 @@ function tbTipHtml(el, own){
   const AREA = '#vbar, #v3tools, #viewsw, .mbar, header nav';
   const hide = () => { clearTimeout(t); at = null; tip.classList.remove('on'); };
   document.addEventListener('mouseover', e => {
+    if (typeof HM !== 'undefined' && HM.on){ if (at) hide(); return; }      // (What's this? shows the long card instead)
     const area = e.target.closest && e.target.closest(AREA); if (!area){ if (at) hide(); return; }
     const el = e.target.closest('button, .v3q, select'); if (!el || !area.contains(el) || el === at) return;
     const host = el.tagName === 'SELECT' && el.closest('.v3q') ? el.closest('.v3q') : el;

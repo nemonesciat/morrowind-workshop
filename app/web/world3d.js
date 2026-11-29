@@ -2597,6 +2597,7 @@ function v3Hover(e){
   const now = performance.now(); if (now - (V3.hoverT || 0) < 60) return; V3.hoverT = now;
   if (typeof extendPick3D === 'function' && extendPick3D(e, false)) return;
   const h = v3Pick(e, true), tip = $('#maptip');
+  if (typeof HM !== 'undefined' && HM.on){ tip.style.display = 'none'; return; }      // (What's this? shows its own card: helpmode.js)
   if (h && h.obj){
     const r = h.obj.r, b = $('#v3wrap').getBoundingClientRect();
     tip.style.display = 'block'; tip.style.left = (e.clientX - b.left + 14) + 'px'; tip.style.top = (e.clientY - b.top + 10) + 'px';

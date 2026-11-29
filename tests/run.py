@@ -16,6 +16,9 @@ import time
 
 from harness import HERE, Browser, Server
 
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(errors='backslashreplace')      # (a report naming ↶ must not stop the run on a cp1252 console)
+
 INSIDE = "#cell=balmora, caius cosades' house&3d=1"      # (an interior every Morrowind has)
 OUTSIDE = '#cell=%23-2,-9&3d=1'                          # (Seyda Neen's cell, outdoors)
 
@@ -91,6 +94,20 @@ def judge_close(r):
     return bad
 
 
+def judge_help(r):
+    bad = []
+    for k in ('btn', 'on', 'moveKeys', 'inCard', 'mapOn', 'maptipHidden', 'off'):
+        if not r.get(k): bad.append('%s is %r' % (k, r.get(k)))
+    for k, want in (('undo', 'Undo'), ('world', 'World map'), ('lock', 'Lock walls'), ('move', 'Move')):
+        if r.get(k) != want: bad.append('%s card is %r' % (k, r.get(k)))
+    if not r.get('tab') or not r['tab'][1]: bad.append('no card on a panel tab: %r' % r.get('tab'))
+    if r.get('shortTip'): bad.append('the short tip showed too')
+    if not r.get('ref3'): bad.append('no card for a thing in 3D')
+    if not r.get('refMap'): bad.append('no card for a thing on the map')
+    if r.get('missing'): bad.append('no entry yet: ' + ', '.join(r['missing']))
+    return bad
+
+
 def judge_health(r):
     bad = []
     if not r.get('open'): bad.append('a finding did not open')
@@ -131,6 +148,7 @@ def page_tests(widths, mod):
             ('Bar buttons in line', 'align.js', INSIDE, widths[:1], judge_align),
             ('Lock and hide in the Objects list', 'lock_and_hide.js', INSIDE, widths[:1], judge_lock),
             ('The Cells list', 'cell_list.js', OUTSIDE, widths[:1], judge_cells),
+            ("What's this?", 'help_mode.js', OUTSIDE, widths[:1], judge_help),
             ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
             ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]
     return out

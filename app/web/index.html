@@ -916,7 +916,7 @@ tr.landrow.picked td{background:rgba(232,192,120,0.16)}
         <button data-help="about"><b>About &amp; licences</b><small>Version, and what the Workshop is built with.</small></button></div></div>
   </div>
   <span class="msep"></span>
-  <button class="ib" id="undobtn" title="Undo (Ctrl+Z)" disabled>↶</button><button class="ib" id="redobtn" title="Redo (Ctrl+Y)" disabled>↷</button><button class="ib" id="groupbtn" disabled>⧉<span class="tl"> Group</span></button>
+  <button class="ib" id="undobtn" title="Undo (Ctrl+Z)" disabled>↶</button><button class="ib" id="redobtn" title="Redo (Ctrl+Y)" disabled>↷</button><button class="ib" id="groupbtn" disabled>⧉<span class="tl"> Group</span></button><button class="ib" id="hmbtn" title="What's this? Long tips on everything (Shift+F1)" aria-label="What's this?">?</button>
   <div class="hdr-right"><span id="linkdot" class="linkdot" style="display:none"></span><div class="omwwrap" id="learnwrap" style="display:none"><button class="btn" id="learnbtn" title="The Workshop is learning from your game's own places, once: click for what and why">📚<span class="tl"> Learning</span> <span id="learnn"></span><i class="learnbar"><i id="learnfill"></i></i></button><div class="omwmenu" id="learnmenu"></div></div><button class="btn" id="togetherbtn" style="display:none" title="Build this mod together with other people, live, from wherever they are">👥<span class="tl"> Build together</span></button><button class="btn ico" id="jumpme" style="display:none" title="Jump to my character: show where you are on the World map (or in 3D)" aria-label="Jump to my character"><svg width="10" height="13" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 2.2C6.6 2.2 2.2 6.5 2.2 11.9c0 7.3 9.8 17 9.8 17s9.8-9.7 9.8-17c0-5.4-4.4-9.7-9.8-9.7z" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="12" cy="11.6" r="3.4" fill="currentColor"/></svg>Me</button>
   <div class="search">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -3347,6 +3347,7 @@ cv.addEventListener('mousemove', e => {
   const hit = hitTest(e.offsetX, e.offsetY), tip = $('#maptip');
   tip.style.whiteSpace = ''; tip.style.maxWidth = ''; tip.style.width = '';
   if (!hit && typeof LM !== 'undefined' && LM.show && lmHover(e)) return;
+  if (typeof HM !== 'undefined' && HM.on){ tip.style.display = 'none'; return; }      // (What's this? shows its own card: helpmode.js)
   if (hit){ const r = hit[1]; tip.style.display = 'block'; tip.style.left = (e.offsetX + 14) + 'px'; tip.style.top = (e.offsetY + 10 + cv.offsetTop) + 'px'; tip.innerHTML = `<b>${esc(r.name || r.id)}</b> <span style="color:var(--faint)">${esc(S.typeLabels[r.type] || r.type || 'unknown')}</span>${r.to ? ' → ' + esc(r.to.cell || r.to.label || 'outdoors') : ''}`; }
   else tip.style.display = 'none';
 });
@@ -5835,6 +5836,7 @@ poll();
 <script src="/web/coach.js"></script>
 <script src="/web/tours.js"></script>
 <script src="/web/icons.js"></script>
+<script src="/web/helpmode.js"></script>      <!-- (last: it reads the shortcut list and the bar) -->
 <script>
 // (a part of the page that didn't come, the Workshop too busy to send it: loaded again, once, instead of a page that
 // half works and throws "REG is not defined")
