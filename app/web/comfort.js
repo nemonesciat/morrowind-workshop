@@ -330,6 +330,7 @@ function cfMenuAt(e, hit, at, locked, opt){
       {label: '🫳 Settle them', act: () => cfSettle({refs: [...W.multi.values()].map(m => m.k), cell: hit[0]}, `${W.multi.size} objects`)},
       {label: '🫳 Settle them, tipping over what can\'t stand', act: () => cfSettle({refs: [...W.multi.values()].map(m => m.k), cell: hit[0], tip: true}, `${W.multi.size} objects`)},
       {label: '⇄ Replace them with…', act: () => cfRun('replace')},
+      {label: '⚙ Make the statics scriptable…', act: () => msOpen({group: true, cell: hit[0]})},
       {label: '🧩 Save as a prefab…', act: () => { const f = $('#g-prefabname'); if (f) f.value = ''; groupDo('prefab'); }});
     if (W.clip) items.push(cfPasteItem(null));
     if (typeof twObjectItems === 'function') items.push(...twObjectItems(null, null));
@@ -404,7 +405,10 @@ function cfMenuAt(e, hit, at, locked, opt){
       sep(); head('Secret entrance');
       if (typeof sdMenuItems === 'function') items.push(...sdMenuItems(ck, r));
       else items.push({label: '🚪 Make it a hidden door', act: () => selAction('secretdoor')});
-      if (r.type === 'STAT') items.push({label: '⚙ Make it an activator', act: () => selAction('secretacti')});
+    }
+    if (r.type === 'STAT'){
+      // (statics hold no script in the game: as activators they can, one or every one: scriptable.js)
+      sep(); items.push({label: '⚙ Make scriptable (an activator)…', act: () => msOpen({cell: ck, ref: r})});
     }
     // what it does in play (OpenMW 0.52, records.js): a chest that's a trap or glows until opened, and "when... then..." for
     // anything the player opens, uses or reads (the user 2026-11-02: "on right click menus, like ... shelves and tables")

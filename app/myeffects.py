@@ -632,9 +632,9 @@ def _write(db, lst):
     _put(db, PLAYER, 'PLAYER', PLAYER_LUA if (rows and (msgs or quake or any(d['kind'] in ('lua', 'transmute', 'resurrect') for e in lst for d in e['does']))) else None)
 
 
-def actor_text(lst):
-    """The actor script for these effects (None when none does anything): what each does, by its id (OpenMW gives
-    effects' ids in lower case)."""
+def _actor_parts(lst):
+    """(rows, fns, instant) of the actor script for these effects: what each does, by its id (OpenMW gives
+    effects' ids in lower case), the functions of the user's own Lua, and whether one has no duration."""
     rows, fns = [], []
     for e in lst:
         steps = []
@@ -647,27 +647,97 @@ def actor_text(lst):
             steps.append('    ' + _row(dict(d, n=n) if d['kind'] == 'summon' else d, fn) + ',')
         if steps:
             rows.append('  [%s] = {\n%s\n  },' % (_lua(e['id'].lower()), '\n'.join(steps)))
+    return rows, fns, any(not e.get('duration', True) for e in lst if e['does'])
+
+
+def actor_text(lst):
+    """The actor script for these effects, this mod's alone (None when none does anything)."""
+    rows, fns, instant = _actor_parts(lst)
     if not rows:
         return None
-    text = ACTOR_LUA % ('\n'.join(fns), '\n'.join(rows))
-    if any(not e.get('duration', True) for e in lst if e['does']):
-        text = text.replace('local INSTANT = false', 'local INSTANT = true', 1)
-    return text
+    one = 'local TABLES = {\n  { slug = \'\', instant = %s, does = {\n%s\n  } },\n}' % ('true' if instant else 'false', '\n'.join(rows))
+    return ACTOR_LUA % ('\n'.join(fns), one)
 
 
-def actor_now(scripts):
-    """The actor script as this Workshop writes it, from the effects kept in the mod's own my_effects script, for a
-    mod made by an older one (Project.lua_outputs): its people then cost what they cost now, without the maker having
-    to change an effect first. None when the mod keeps no effects."""
+# One actor script for every Workshop mod (a tester's Lua profiler, 2026-11-29: seven summon mods, seven copies of
+# the same script on every actor near the player). Each mod ships its effects as a table in a folder named for the
+# script's text, and the script, the same file in each of them, reads them all: the game keeps one file of a name,
+# so one script runs on each actor however many such mods there are. Mods made by another Workshop version use the
+# copy and folder of theirs. A mod with Lua of its own keeps a script of its own, its functions with it.
+SHARED_DIR = 'scripts/morrowind_workshop'
+
+
+def _shared():
+    """(path of the shared actor script, folder of the tables it reads, its text)."""
+    if 'text' not in _shared_memo:
+        import hashlib
+        find = SHARED_DIR + '/effects_%s/'
+        load = ('-- (every Workshop mod\'s effects, from the tables they ship beside this script: one script on each\n'
+                '-- actor however many such mods there are)\n'
+                'local TABLES = {}\n'
+                'do\n'
+                '  local okV, vfs = pcall(require, \'openmw.vfs\')\n'
+                '  if okV then\n'
+                '    for path in vfs.pathsWithPrefix(\'%s\') do\n'
+                '      if path:sub(-4):lower() == \'.lua\' then\n'
+                '        local name = path:sub(1, -5):gsub(\'[/\\\\]\', \'.\')\n'
+                '        local ok, t = pcall(require, name)\n'
+                '        if ok and type(t) == \'table\' then TABLES[#TABLES + 1] = t\n'
+                '        else print(\'[Workshop] magic effects of \' .. path .. \': \' .. tostring(t)) end\n'
+                '      end\n'
+                '    end\n'
+                '  end\n'
+                'end')
+        head = ('-- Made by Morrowind Workshop: what the magic effects of every mod made with it do (Create > New magic\n'
+                '-- effect). The same file in each such mod; each mod\'s own effects are in the folder beside it.\n')
+        body = ACTOR_LUA.split('\n', 1)[1]
+        ver = hashlib.sha1((head + body + load).encode('utf-8')).hexdigest()[:8]
+        folder = find % ver
+        text = head + body % ('', load % folder)
+        _shared_memo.update(path=SHARED_DIR + '/effects_actor_%s.lua' % ver, folder=folder, text=text)
+    m = _shared_memo
+    return m['path'], m['folder'], m['text']
+
+
+_shared_memo = {}
+
+
+def shared_outputs(scripts, slug):
+    """{path: text} of the shared actor script and this mod's table of effects, or None when this mod keeps its
+    own (Lua of its own, or no effects that do anything)."""
+    lst = _kept(scripts)
+    if not lst:
+        return None
+    rows, fns, instant = _actor_parts(lst)
+    if not rows or fns:
+        return None
+    path, folder, text = _shared()
+    table = ('-- Made by Morrowind Workshop: what this mod\'s own magic effects do, read by %s.\n'
+             'return { slug = %s, instant = %s, does = {\n%s\n} }\n') % (path.rsplit('/', 1)[1], _lua(slug), 'true' if instant else 'false', '\n'.join(rows))
+    return {path: text, '%s%s.lua' % (folder, slug): table}
+
+
+def _kept(scripts):
+    """The effects kept in the mod's own my_effects script (None when it keeps none)."""
     s = next((x for x in scripts if x.get('name') == SCRIPT), None)
     text = (s or {}).get('text') or ''
     a, b = text.find(BEGIN), text.find(END)
     if a < 0 or b < 0:
         return None
     try:
-        lst = json.loads(text[a + len(BEGIN):b]) or []
-        return actor_text(lst)
-    except (ValueError, KeyError, TypeError):
+        return json.loads(text[a + len(BEGIN):b]) or []
+    except ValueError:
+        return None
+
+
+def actor_now(scripts):
+    """The actor script as this Workshop writes it, from the effects kept in the mod's own my_effects script, for a
+    mod made by an older one (Project.lua_outputs): its people then cost what they cost now, without the maker having
+    to change an effect first. None when the mod keeps no effects."""
+    try:
+        lst = _kept(scripts)
+        return actor_text(lst) if lst else None
+    except (KeyError, TypeError):
         return None
 
 
@@ -721,9 +791,18 @@ local okA, animation = pcall(require, 'openmw.animation')
 local later = {}           -- { t, how }: a push's landing, reeling or floored once they're down (OpenMW 0.52)
 
 %s
-local DOES = {
 %s
-}
+-- (what the effects do, by the effect's id: a list, as two mods could each give one id steps of their own)
+local DOES, NONE = {}, {}
+for _, t in ipairs(TABLES) do
+  for id, steps in pairs(t.does or {}) do
+    DOES[id] = DOES[id] or {}
+    table.insert(DOES[id], { d = steps, slug = t.slug or '' })
+  end
+end
+-- (the mod whose steps run now: its own global script does what only the world can)
+local cur = ''
+local function ev(name, slug) return (slug and slug ~= '') and (name .. '_' .. slug) or name end
 
 local active = {}          -- spell:index -> { d = steps, mag, caster, tick, fight }
 -- (what was going on when the game was saved: without it, loading a save re-ran every "as it lands" step of an
@@ -737,6 +816,7 @@ local restored = nil       -- old key -> saved state, until the first frame afte
 -- times over. Once something of yours is on them, and always on the player: every frame, on a timer, so only they
 -- cost anything)
 local INSTANT = false
+for _, t in ipairs(TABLES) do if t.instant then INSTANT = true end end
 local POLL = INSTANT and 0.1 or 0.25
 local isPlayer = types.Player.objectIsInstance(self)
 local gen, lastT, busy = 0, nil, false
@@ -776,7 +856,7 @@ local function world(kind, data)
   for k, v in pairs(data or {}) do if k ~= 'fn' then out[k] = v end end      -- (a copy: the steps' own tables stay as they are)
   out.kind = kind
   out.actor = self.object
-  core.sendGlobalEvent('WS_MyEffectWorld', out)
+  core.sendGlobalEvent(ev('WS_MyEffectWorld', cur), out)
 end
 
 -- moved a little each frame by the global script, to the furthest point short of a wall
@@ -850,6 +930,7 @@ local function moonOk(d)
 end
 
 local function run(d, st, dt, phase)
+  cur = st.slug or ''
   if not isKind(d.only) then return end
   if not moonOk(d) then return end
   if d.chance and d.chance < 100 and math.random() * 100 >= d.chance then return end
@@ -900,13 +981,13 @@ local function run(d, st, dt, phase)
   elseif k == 'aura' then
     for _, other in ipairs(nearby.actors) do
       if other ~= self.object and other ~= st.caster and (other.position - self.position):length() <= d.feet * FT then
-        other:sendEvent('WS_MyEffectStat', { stat = d.stat, amount = d.sign * mag })
+        other:sendEvent(ev('WS_MyEffectStat', st.slug), { stat = d.stat, amount = d.sign * mag })
       end
     end
   elseif k == 'leech' then
     change(d.stat, -mag)
     if st.caster and st.caster:isValid() and st.caster ~= self.object then
-      st.caster:sendEvent('WS_MyEffectStat', { stat = d.stat, amount = mag })
+      st.caster:sendEvent(ev('WS_MyEffectStat', st.slug), { stat = d.stat, amount = mag })
     end
   elseif k == 'cast' then
     world('cast', { id = d.id, caster = st.caster })
@@ -958,6 +1039,7 @@ end
 
 local function finish(st)
   each(st, 'end', 0)
+  cur = st.slug or ''
   if st.fight ~= nil then Actor.stats.ai.fight(self).base = st.fight end
   if st.scaled then world('unscale', {}) end
   if st.summoned then world('unsummon', { spell = tostring(self.id) .. ':' .. st.key }) end
@@ -971,7 +1053,10 @@ if okI and I.SpellCasting and I.SpellCasting.addApplyMagicEffectsHandler then
     wake()
     if not (options and options.id and Actor.isDead(self)) then return end
     local ok, err = pcall(function()
-      world('hitdead', { id = options.id, item = options.item, caster = options.caster, effects = options.effects })
+      for _, t in ipairs(TABLES) do
+        cur = t.slug or ''
+        world('hitdead', { id = options.id, item = options.item, caster = options.caster, effects = options.effects })
+      end
     end)
     if not ok then print('[Workshop] magic effect on a corpse: ' .. tostring(err)) end
   end)
@@ -985,9 +1070,10 @@ local function update(dt)
   local now = {}
   for _, spell in pairs(Actor.activeSpells(self)) do
     for _, effect in pairs(spell.effects) do
-      local d = DOES[effect.id]
-      if d then
-        local key = tostring(spell.activeSpellId) .. ':' .. tostring(effect.index)
+      for _, e in ipairs(DOES[effect.id] or NONE) do
+        local d = e.d
+        local own = e.slug ~= '' and (':' .. e.slug) or ''
+        local key = tostring(spell.activeSpellId) .. ':' .. tostring(effect.index) .. own
         now[key] = true
         local st = active[key]
         local mag = effect.magnitudeThisFrame or effect.magnitude or 0
@@ -996,21 +1082,21 @@ local function update(dt)
           local old = restored[key]
           if not old then
             for k2, o in pairs(restored) do
-              if o.spell == tostring(spell.id) and o.index == effect.index and o.id == effect.id then old = o; key = k2; break end
+              if o.spell == tostring(spell.id) and o.index == effect.index and o.id == effect.id and (o.slug or '') == e.slug then old = o; key = k2; break end
             end
           end
           if old then
             restored[key] = nil
-            key = tostring(spell.activeSpellId) .. ':' .. tostring(effect.index)
+            key = tostring(spell.activeSpellId) .. ':' .. tostring(effect.index) .. own
             st = { d = d, mag = mag, caster = spell.caster, tick = old.tick or 0, id = effect.id, key = old.key,
                    user = {}, left = effect.durationLeft, fight = old.fight, scaled = old.scaled, summoned = old.summoned,
-                   spell = old.spell, index = old.index }
+                   spell = old.spell, index = old.index, slug = e.slug }
             active[key] = st
           end
         end
         if not st then
           st = { d = d, mag = mag, caster = spell.caster, tick = 0, id = effect.id, key = key, user = {}, left = effect.durationLeft,
-                 spell = tostring(spell.id), index = effect.index }
+                 spell = tostring(spell.id), index = effect.index, slug = e.slug }
           active[key] = st
           each(st, 'land', dt)
         end
@@ -1038,6 +1124,7 @@ local function update(dt)
   if restored then
     -- (ended while the game was not running: only put right what it had changed, no "as it ends" steps)
     for _, o in pairs(restored) do
+      cur = o.slug or ''
       if o.fight ~= nil then Actor.stats.ai.fight(self).base = o.fight end
       if o.scaled then world('unscale', {}) end
       if o.summoned then world('unsummon', { spell = tostring(self.id) .. ':' .. o.key }) end
@@ -1059,6 +1146,19 @@ end
 
 local function start() lastT = nil; busy = false; arm(0) end
 
+-- (the events each mod's scripts send its people, under that mod's own names; what they then do in the world is
+-- that mod's too)
+local function mine(h)
+  local out = {}
+  for _, t in ipairs(TABLES) do
+    local slug = t.slug or ''
+    for name, fn in pairs(h) do
+      out[ev(name, slug)] = function(data) cur = slug; return fn(data) end
+    end
+  end
+  return out
+end
+
 return {
   engineHandlers = {
     onInit = start,
@@ -1068,7 +1168,7 @@ return {
       local out = {}
       for key, st in pairs(active) do
         out[key] = { id = st.id, key = st.key, tick = st.tick, fight = st.fight, scaled = st.scaled,
-                     summoned = st.summoned, spell = st.spell, index = st.index }
+                     summoned = st.summoned, spell = st.spell, index = st.index, slug = st.slug }
       end
       return { active = out }
     end,
@@ -1077,7 +1177,7 @@ return {
       start()
     end,
   },
-  eventHandlers = {
+  eventHandlers = mine({
     WS_MyEffectStat = function(data) change(data.stat, data.amount) end,
     WS_MyEffectGlow = function(data) glow(data.color, data.seconds or 10) end,
     -- a quake under their feet, once a second: tired out (enough of it and they fall, as from a fatigue drain)
@@ -1116,7 +1216,7 @@ return {
         end
       end
     end,
-  },
+  }),
 }
 '''
 

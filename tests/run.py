@@ -73,6 +73,20 @@ def judge_lock(r):
     return ['%s is %r' % (k, r.get(k)) for k, v in want.items() if r.get(k) != v]
 
 
+def judge_scriptable(r):
+    if not r.get('found'): return ['no statics and other things in the place to try: %r' % r]
+    bad = []
+    if not r.get('menuOne'): bad.append("no Make scriptable on a static's right-click menu")
+    if not r.get('menuGroup'): bad.append("no Make the statics scriptable on a group's menu")
+    if not r.get('oneBox') or r.get('oneChoices') != 3 or not r.get('oneScript'): bad.append('the window for one: %r' % {k: r.get(k) for k in ('oneBox', 'oneChoices', 'oneScript')})
+    if not r.get('closed'): bad.append('Cancel did not close it')
+    if not r.get('groupCounts'): bad.append('the group window says %r' % (r.get('groupText') or '')[:200])
+    if not r.get('made'): bad.append('the group did not become activators')
+    if not r.get('writeShown') or not r.get('wrote'): bad.append('the written script: %r' % r.get('said'))
+    if not r.get('undone'): bad.append('one Undo did not bring them back')
+    return bad
+
+
 def judge_cells(r):
     bad = []
     if not r.get('open'): bad.append('the panel did not open')
@@ -148,6 +162,7 @@ def page_tests(widths, mod):
             ('Bar buttons in line', 'align.js', INSIDE, widths[:1], judge_align),
             ('Lock and hide in the Objects list', 'lock_and_hide.js', INSIDE, widths[:1], judge_lock),
             ('The Cells list', 'cell_list.js', OUTSIDE, widths[:1], judge_cells),
+            ('Make scriptable', 'make_scriptable.js', OUTSIDE, widths[:1], judge_scriptable),
             ("What's this?", 'help_mode.js', OUTSIDE, widths[:1], judge_help),
             ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
             ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]
@@ -193,7 +208,7 @@ def main():
             if a.only != 'api' or not a.quick:
                 srv.new_mod(mod)
             if a.only != 'ui' and not a.quick:
-                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'close_mod.py'):
+                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'close_mod.py'):
                     p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                     fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]

@@ -82,6 +82,17 @@ Right-click a placed object for **🚪 Make this a door to…**, **↪ Rotating 
 panel that slides aside, used directly or pulled by another object, such as a lever or a book). The Workshop
 writes the scripts in the game's own way. See *Building interiors*.
 
+## Scripts on statics
+
+Statics can't hold a script in the game. Right-click one for **⚙ Make scriptable (an activator)…**, or use the
+button where its Script field would be: it becomes an activator with the same model, which looks and blocks the
+same and shows no name. Your own statics change in place; one from the game or another mod gets an activator copy,
+for this one, every one in the place or every one in the game. Select a group (a whole town, say) and right-click
+it for **⚙ Make the statics scriptable…** to give all of them one script at once. One Undo takes it back.
+
+The window can write the script too: **gone once a quest reaches a stage**, or **there only once it does**. A town
+a quest destroys is one group made "gone", the ruins that replace it another made "there only", at the same stage.
+
 ## Scenes
 
 A scene is a cutscene: camera shots, people playing their animations, spoken lines, music, fades, videos, and what

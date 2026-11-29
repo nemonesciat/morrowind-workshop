@@ -216,7 +216,8 @@ once, run in a separate process, and are cached.
     the game's interiors; `learning.py` and `surveyworker.py` run them in a separate process and
     cache the results.
   - **Magic**: `items.py` and `items_ed.py` are items, spells, enchantments and potions;
-    `myeffects.py` makes your own magic effects and their Lua; `tdeffects.py` brings in Tamriel
+    `myeffects.py` makes your own magic effects and their Lua (one actor script shared by every mod made
+    with the Workshop); `tdeffects.py` brings in Tamriel
     Data's effects; `lua_check.py` checks Lua before it is saved.
   - **Library**: `library.py` reads OBJ, glTF, COLLADA and FBX, `blendread.py` Blender files, and
     `nifwrite.py` writes Morrowind models; `pack.py` and `packshelf.py` make, open and share packs.
@@ -225,6 +226,8 @@ once, run in a separate process, and are cached.
     keys, and retimes, trims and swaps animations.
   - **World**: `landscape.py`, `grass.py` and `scatter.py` the land and its brushes; `pathgrid.py`
     walking paths; `mechanism.py` and `riders.py` secret entrances and what rides on sliding panels;
+    `scriptable.py` (with `web/scriptable.js`) Make scriptable, statics made activators and the quest scripts
+    written for them;
     `dwemer.py` the dungeons (Dwemer ruins, caves, tombs, Daedric ruins).
   - **Dialogue**: `dialogue.py` reads and writes topics, lines and quests in the game's order;
     `convo.py` works out what a character can say and which line wins for a given state (the map,

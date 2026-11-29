@@ -782,6 +782,12 @@ class Project:
                 now = myeffects.actor_now(self.lua)
                 if now and now != s.get('text'):
                     s['text'] = now
+                # (written as the one actor script every Workshop mod shares, with this mod's table beside it)
+                shared = myeffects.shared_outputs(self.lua, self.lua_slug())
+                if shared:
+                    out.update(shared)
+                    lines.append('%s: %s' % (s.get('kind') or 'NPC, CREATURE, PLAYER', myeffects._shared()[0]))
+                    continue
             out[path] = myeffects.own_events((s.get('text') or '').lstrip('\ufeff'), self.lua_slug())
             ids = [i.strip().lower() for i in s.get('attach') or [] if i.strip()]
             if ids:
@@ -812,6 +818,7 @@ class Project:
 
     def write_lua(self, data_dir):
         """Write the Lua files into the data folder (only what changed), and clear ones no longer used."""
+        import myeffects
         outs = self.lua_outputs()
         for rel, text in outs.items():
             full = os.path.join(data_dir, *rel.split('/'))
@@ -825,7 +832,8 @@ class Project:
             with open(full, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
         for rel in self.lua_files:
-            if rel not in outs:
+            # (the shared effects script stays: other mods in the folder may list it)
+            if rel not in outs and not rel.startswith(myeffects.SHARED_DIR + '/effects_actor_'):
                 try:
                     os.remove(os.path.join(data_dir, *rel.split('/')))
                 except OSError:

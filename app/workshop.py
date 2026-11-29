@@ -916,6 +916,10 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/uses':
                 import uses
                 self._json(uses.report(db, q.get('id', '')))
+            elif u.path == '/api/scriptable':
+                # a static made scriptable: your own or a master's, how many here and everywhere (scriptable.py)
+                import scriptable
+                self._json(scriptable.preview(db, q.get('id', ''), q.get('cell', '')))
             elif u.path == '/api/testsetups':
                 self._json(test_setups())
             elif u.path == '/api/saves':
@@ -3497,6 +3501,17 @@ class Handler(BaseHTTPRequestHandler):
                     m = mapdata.cellmap(db, body['cell'])
                     m['changed'], m['left'] = r['changed'], r['left']
                     return self._json(m)
+                if u.path in ('/api/scriptable/plan', '/api/scriptable/group'):
+                    # a group of statics, whatever their records: what it holds, and all of them made activators
+                    import scriptable
+                    if u.path.endswith('/plan'):
+                        return self._json(scriptable.plan(db, body.get('refs'), body.get('where') or '', body.get('cell') or ''))
+                    return self._json(scriptable.make_group(db, body.get('refs'), body.get('where') or '', body.get('cell') or '',
+                                                            body.get('script') or '', body.get('write')))
+                if u.path == '/api/scriptable':
+                    import scriptable
+                    return self._json(scriptable.make(db, body.get('id') or '', body.get('refs'), body.get('where') or '',
+                                                      body.get('cell') or '', body.get('script') or '', body.get('write')))
                 if u.path == '/api/ref/swap':
                     editing.swap_ref(db, body['cell'], body['ref'], body['id'])
                     return self._json(mapdata.cellmap(db, body['cell']))

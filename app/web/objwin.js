@@ -182,7 +182,9 @@ function owRecHtml(){
   plain.sort((a, b) => rank(a) - rank(b));
   const ro = f => f.kind === 'path' ? `<span class="path ro">${esc(f.value)}</span>` : `<span class="ro">${esc(f.value) || '<span style="color:var(--faint)">(empty)</span>'}</span>`;
   h += '<div class="owf">' + plain.map(f => `<label title="${esc(f.label)}">${esc(f.label)}</label>` +
-      (E && f.edit ? (f.label === 'Script' ? `<div class="dd">${fieldInput(f, fi(f))}<div class="ddlist" id="ow-script-l"></div></div>` : fieldInput(f, fi(f))) : ro(f))).join('') + '</div>';
+      (E && f.edit ? (f.label === 'Script' ? `<div class="dd">${fieldInput(f, fi(f))}<div class="ddlist" id="ow-script-l"></div></div>` : fieldInput(f, fi(f))) : ro(f))).join('')
+    // (a static has no Script field in the game: where one would be, the way to one, scriptable.js)
+    + (owRef().type === 'STAT' ? `<label>Script</label><div><button class="btn sm" data-ow="scriptable" title="Statics can't hold a script in the game: this makes it (or every one, or a group) an activator with the same model">⚙ Make scriptable…</button></div>` : '') + '</div>';
   for (const f of big) h += `<h4>${esc(f.label)}</h4>` + (E && f.edit ? fieldInput(f, fi(f)) : `<div class="ro" style="white-space:pre-wrap;max-height:120px;overflow:auto">${esc(f.value)}</div>`);
   const statCell = f => `<div><span>${esc(f.label)}</span>${E && f.edit ? `<input class="inp" data-fi="${fi(f)}" value="${esc(f.value)}">` : `<span>${esc(f.value)}</span>`}</div>`;
   if (stats.length) h += `<details><summary>Attributes</summary><div class="statgrid">${stats.map(statCell).join('')}</div></details>`;
@@ -399,6 +401,7 @@ async function owAction(a){
     return selAction(a);
   }
   if (a === 'dupnew') return owOwnRecord();
+  if (a === 'scriptable'){ if (owDirty()) return toast('Save or Cancel the edits in the window first.', true); return msOpen({cell: OW.cell, ref: r}); }
   if (a === 'assets') return asShow(r.ri, (r.name || r.id) + ': model & textures', OW.cell ? {cell: OW.cell, k: OW.k} : null);
   if (a === 'anim') return anShow(r.ri, (r.name || r.id) + ': animation & text keys');
   if (a === 'unlink'){ OW.door = {target: null, label: '', at: null, changed: true}; owDrawRef(); return; }

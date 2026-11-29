@@ -27,7 +27,7 @@ const CM_GROUPS = [
   ['Replace and select', '⇄', [/^swap for/i, /^replace every/i, /^replace them/i, /^select the whole building/i, /^select all the/i, /^select it with everything/i,
     /^select everything you can see/i, /^clear the selection/i]],
   ['Looks and sound', '🎨', [/^animations and text keys/i, /^model (&|and) textures/i, /^retexture/i, /^add a sound/i, /^forge a new piece/i, /^into the world/i]],
-  ['What it does', '⚡', [/^make it a trap/i, /^glows until opened/i, /^when (opened|activated|used|read)…/i]],
+  ['What it does', '⚡', [/^make it a trap/i, /^glows until opened/i, /^when (opened|activated|used|read)…/i, /^make (the statics )?scriptable/i]],
   ['Secret entrance', '🔐', [/^make (it|this) a hidden door/i, /^make this a door to/i, /^rotating panel/i, /^sliding panel/i, /^make it an activator/i,
     /^make this an ordinary object/i]],
   ['Build', '🧱', [/^fix here/i, /^fix this edge/i, /^add a room through/i, /^extend (from here|by piece)|^leave extend mode/i, /^other pieces that fit/i,

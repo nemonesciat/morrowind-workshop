@@ -9,7 +9,31 @@
 // your own show) or the keys themselves}], or a function of the control giving such a card. In the body, *word* is a term, a line starting "• " is a point.
 const HM = {on: false, at: null, card: null, last: 0, pick: 0};
 
+// the Group panel's buttons (several things selected), by their data-ga
+const HM_GA = {
+  copy: {t: 'Copy', b: 'Keeps the group to paste anywhere with Ctrl+V, in this place or another, as it stands.'},
+  paste: {t: 'Paste', b: 'Puts what was copied here, its pieces as they were to each other.'},
+  dup: {t: 'Duplicate', b: 'A copy of the whole group beside it, selected so it moves at once.'},
+  turn: {t: 'Turn 90°', b: 'Turns the group a quarter clockwise about its *pivot point*.'},
+  turnback: {t: 'Turn 90° back', b: 'Turns the group a quarter the other way about its *pivot point*.'},
+  turneach: {t: 'Turn each its own way', b: 'Each turned by chance about its own middle, as rocks and clutter lie when no one set them.'},
+  delete: {t: 'Delete all', b: 'Takes every selected thing out of the place. One Undo brings them back.'},
+  clear: {t: 'Clear', b: 'Ends the selection; nothing changes.'},
+  prefab: {t: 'Save as a prefab', b: 'Keeps the group as a prefab under the name beside it, to place again from the Library.'},
+};
 const HM_CARDS = [
+  ['[data-ga]', el => HM_GA[el.dataset.ga] ? Object.assign({c: 'Button'}, HM_GA[el.dataset.ga]) : null],
+  ['[data-gdrop]', {t: 'Leave this one out', c: 'Button', b: 'Takes this one out of the selection; it stays where it is.'}],
+  ['[data-pivot]', el => { const p = (typeof PIVOTS !== 'undefined' ? PIVOTS : []).find(x => x[0] === el.dataset.pivot); return p ? {t: 'Pivot: ' + p[1], c: 'Choice', b: p[3] + '\nWhat ⟳ 90°, the 3D rings, tilt and scale turn about.'} : null; }],
+  ['#g-prefabname', {t: 'Prefab name', c: 'Field', b: 'The name the group is kept under as a prefab (e.g. Market stall).'}],
+  // My mod's history of changes
+  ['#mm-group', {t: 'Group changes into one step', c: 'Tick', b: 'Every change from now until it is unticked becomes one step in the history, undone in one go.'}],
+  ['#mm-groupname', {t: 'Step name', c: 'Field', b: 'What the grouped step is called in the history.'}],
+  ['#mm-undone', {t: 'Show undone changes', c: 'Tick', b: 'Lists the changes taken back too, struck through, so one can be brought back.'}],
+  ['[data-atog]', {t: 'Show inside', c: 'Button', b: 'Opens the steps inside this change, and the changes made on top of it.'}],
+  ['[data-undoentry]', {t: 'Undo this change', c: 'Button', b: 'Takes back this one change, and anything built on top of it since, newest first, in one step. One Redo brings it back.'}],
+  ['[data-undogroup]', {t: 'Undo it all', c: 'Button', b: 'Takes back the whole of it: every step inside, and what was built on them.'}],
+  ['[data-mapcell]', {t: 'Open on map', c: 'Button', b: 'Opens this place on the World map.'}],
   // ---------------------------------------------------------------- the top
   ['#hmbtn', {t: 'What\'s this?', c: 'Toggle', k: 'Shift+F1', b: 'While on, pointing at a control shows its entry, and pointing at a thing on the map or in the 3D view shows what it is, where it comes from and what can be done with it.\nClicks, drags and keys work as usual. *Esc* or the button again ends it.'}],
   ['.brand', {t: 'Home', c: 'Button', b: 'Click: the *Home* page, with the guided tours, the keys and the way back to your mod and recent places.\nRight-click: *About*, with the version and the licences of what the Workshop is built with.'}],
@@ -104,6 +128,13 @@ const HM_CARDS = [
   ['[data-ptab="changes"]', {t: 'My changes', c: 'Panel', b: 'What your mod changed in the open place, by kind: *new*, *changed* and *removed*. Click one to select it.'}],
   ['[data-q="backall"]', {t: 'Bring back everything removed', c: 'Button', b: 'Every thing your mod removed from this place stands again, as the game and the other mods have it. One Undo takes it back.'}],
   ['[data-qr]', {t: 'Put back', c: 'Button', b: 'Undoes your mod\'s hand on this one thing:\n• *removed*: it stands again\n• *changed*: as the game had it\n• *new*: taken out'}],
+  ['[data-ow="scriptable"]', {t: 'Make scriptable', c: 'Button', b: 'A *static* has no place for a script in the game. This makes it an *activator* with the same model: it looks and blocks the same, shows no name, and the script runs on each one.\n• your own record: changed in place, every placement follows\n• the game\'s or another mod\'s: an activator copy takes the place of this one, every one here, or every one in the game'}],
+  ['[name="ms-where"]', {t: 'Which ones', c: 'Choice', b: 'The placements made activators. A group takes every static among the selected things, of any kind, with one script for all: a town a quest destroys, say, each piece running "disable once the stage is reached".'}],
+  ['#ms-script', {t: 'Script', c: 'Field', b: 'The local script each one runs. One script serves a whole group, since each placement runs its own copy. Empty: give one later in the record.'}],
+  ['#ms-how', {t: 'Script', c: 'Choice', b: 'What they run: none for now, an existing script, or one the Workshop writes, *gone* once a quest reaches a stage, or *there only* once it does. A whole town a quest destroys is one group with "gone"; what takes its place another with "there only".'}],
+  ['#ms-quest', {t: 'Quest', c: 'Field', b: 'The quest whose journal stage they wait for (its ID, as the journal topic).'}],
+  ['#ms-stage', {t: 'Stage', c: 'Field', b: 'The journal index, as in the quest: they change once the quest is at this stage or later. Checked each time the place is near the player.'}],
+  ['#ms-ok', {t: 'Make scriptable', c: 'Button', b: 'Makes the change: one Undo takes all of it back.'}],
   ['.qol-only', {t: 'Show only what your mod changed', c: 'Tick', b: 'Hides everything your mod has not touched on the 2D map, so its own work stands alone.'}],
   ['.qol-filter', {t: 'Filter', c: 'Field', b: 'Narrows the list by a name, an ID, a kind, or *new*, *changed* or *removed*.'}],
   ['[data-ptab="pieces"]', {t: 'Pieces', c: 'Panel', b: 'Building pieces by *style*, by kind, most used first; or every static and door by ID. Click a piece to place it, again to stop; or drag it into the view.'}],
