@@ -5,7 +5,9 @@ const RC = {data: null, kind: 'skills', sel: null, form: null};
 const RC_KINDS = [['skills', 'Skills', 'skill'], ['attributes', 'Attributes', 'attribute'], ['weathers', 'Weathers', 'weather'], ['lists', 'Lists', 'list addition'],
                   ['loot', 'Loot rules', 'loot rule'], ['ingredients', 'Ingredients', 'ingredient'], ['looks', 'Look at', 'look-at line'],
                   ['traps', 'Traps', 'trap'], ['happens', 'When… then…', 'when… then…']];
-const RC_DO = {raise: 'Raise a skill', give: 'Give items', bless: 'A blessing', patron: 'A patron\'s bonus', cast: 'Cast a spell', say: 'Show a line'};
+const RC_DO = {raise: 'Raise a skill', give: 'Give items', bless: 'A blessing', patron: 'A patron\'s bonus', cast: 'Cast a spell', say: 'Show a line',
+               burn: 'Set buildings alight'};
+const RC_AFTER = [['gone', 'it burns down'], ['out', 'it goes out'], ['on', 'it burns on']];
 // (a select of the game's skills and attributes and yours: values "s:id" / "a:id"; just skills when only='skill')
 function rcStatSel(attr, val, both, only){
   const D = RC.data || {}, cap = x => x.replace(/(^|_)(\w)/g, (m, a, b) => (a ? ' ' : '') + b.toUpperCase());
@@ -115,19 +117,23 @@ function rcFormHtml(){
             ${d === 'bless' ? `<span class="msg">for</span><input class="inp" type="number" min="0.1" step="1" ${at('hours')} value="${a.hours ?? 24}" style="width:60px"><span class="msg">hours</span>`
                             : `<span class="msg">one at a time of</span><input class="inp" ${at('group')} value="${esc(a.group || 'patron')}" style="width:90px" title="Picking another of this group takes this one's bonus away: one patron at a time">`}`
         : d === 'cast' ? `<div class="dd" style="flex:1;min-width:180px"><input class="inp" ${at('spell')} id="rc-hsp-${i}" value="${esc(a.spell || '')}" placeholder="A spell… (search)" autocomplete="off"><div class="ddlist" id="rc-hsp-${i}-l"></div></div>`
+        : d === 'burn' ? rcBurnRow(a, i, at)
         : `<input class="inp" ${at('text')} value="${esc(a.text || '')}" maxlength="200" placeholder="A line on screen" style="flex:1">`;
       return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px"><select class="inp" data-hdo="${i}" style="width:auto">${Object.entries(RC_DO).map(([v, t]) => `<option value="${v}" ${v === d ? 'selected' : ''}>${t}</option>`).join('')}</select>${body}
         <button class="btn sm" data-hdel="${i}" title="Take this out">✕</button></div>`;
     };
-    return `<div class="msg" style="margin-bottom:10px">When the player does something, then something happens: the building block of a new skill's use,
-      a shrine's blessing, a book that teaches. No scripting: the Workshop writes the scripts. Needs OpenMW 0.52.</div>
+    const stage = f.when === 'stage';
+    return `<div class="msg" style="margin-bottom:10px">When the player does something, or a quest reaches a stage, then something happens: a new skill's
+      use, a shrine's blessing, a book that teaches, a house that burns. No scripting: the Workshop writes the scripts. Needs OpenMW 0.52.</div>
     <div class="frow"><label>Name</label><input class="inp" id="rc-name" maxlength="48" value="${esc(f.name || '')}" placeholder="e.g. Catch a fish">
-      <label>When the player</label><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="inp" id="rc-when" style="width:auto">
-        <option value="use" ${f.when === 'use' ? 'selected' : ''}>uses</option><option value="activate" ${f.when === 'activate' ? 'selected' : ''}>activates</option>
-        <option value="read" ${f.when === 'read' ? 'selected' : ''}>reads</option></select>
-        <input class="inp" id="rc-hids" value="${esc((f.ids || []).join(', '))}" placeholder="${f.when === 'read' ? 'book IDs, e.g. bk_PilgrimsPath' : f.when === 'activate' ? 'IDs, e.g. Furn_shrine_Rilm_cure_01' : 'item IDs, e.g. misc_de_fishing_pole'}" style="flex:1;min-width:240px"></div>
-      <label>Only if</label><div style="display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center"><label class="chk"><input type="checkbox" id="rc-water" ${f.water ? 'checked' : ''}> by water</label>
-        <select class="inp" id="rc-often" style="width:auto"><option value="">every time</option><option value="daily" ${f.daily ? 'selected' : ''}>once a day for each one</option><option value="once" ${f.once ? 'selected' : ''}>once ever for each one</option></select></div>
+      <label>When</label><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="inp" id="rc-when" style="width:auto">
+        <option value="use" ${f.when === 'use' ? 'selected' : ''}>the player uses</option><option value="activate" ${f.when === 'activate' ? 'selected' : ''}>the player activates</option>
+        <option value="read" ${f.when === 'read' ? 'selected' : ''}>the player reads</option><option value="stage" ${stage ? 'selected' : ''}>a quest reaches stage</option></select>
+        ${stage ? `<div class="dd" style="flex:1;min-width:200px"><input class="inp" id="rc-hq" value="${esc(f.quest || '')}" placeholder="Quest… (search)" autocomplete="off" style="width:100%"><div class="ddlist" id="rc-hq-l"></div></div>
+          <input class="inp" type="number" min="0" step="10" id="rc-hst" value="${f.stage ?? 10}" style="width:76px" title="The journal index">`
+        : `<input class="inp" id="rc-hids" value="${esc((f.ids || []).join(', '))}" placeholder="${f.when === 'read' ? 'book IDs, e.g. bk_PilgrimsPath' : f.when === 'activate' ? 'IDs, e.g. Furn_shrine_Rilm_cure_01' : 'item IDs, e.g. misc_de_fishing_pole'}" style="flex:1;min-width:240px">`}</div>
+      ${stage ? '' : `<label>Only if</label><div style="display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center"><label class="chk"><input type="checkbox" id="rc-water" ${f.water ? 'checked' : ''}> by water</label>
+        <select class="inp" id="rc-often" style="width:auto"><option value="">every time</option><option value="daily" ${f.daily ? 'selected' : ''}>once a day for each one</option><option value="once" ${f.once ? 'selected' : ''}>once ever for each one</option></select></div>`}
       <label>Chance</label><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input class="inp" type="number" min="0" max="100" id="rc-hchance" value="${f.chance ?? 100}" style="width:70px"><span class="msg">% +</span>
         <input class="inp" type="number" step="0.1" min="0" id="rc-hper" value="${by.per ?? 0}" style="width:70px"><span class="msg">% a point of</span>${rcStatSel('id="rc-hby"', by.stat ? (by.kind === 'attribute' ? 'a:' : 's:') + by.stat : '', true)}</div>
       <label>Else it says</label><input class="inp" id="rc-miss" maxlength="200" value="${esc(f.miss || '')}" placeholder="when the chance doesn't come up, e.g. Nothing bites.">
@@ -242,6 +248,18 @@ function rcFormHtml(){
       <label class="chk" title="It comes only after dark (8 pm to 5 am, that chance each hour) and clears at dawn: an aurora, a ghostly mist"><input type="checkbox" id="rc-night" ${f.night ? 'checked' : ''}> Only at night</label></div>`;
 }
 
+// "Set buildings alight": the buildings, how fierce, how long until engulfed, and what then (burning.py)
+function rcBurnRow(a, i, at){
+  const names = [...new Set((a.buildings || []).map(b => b.id))];
+  const which = names.length ? `${(a.refs || []).length} building${(a.refs || []).length === 1 ? '' : 's'}: ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? '…' : ''}` : 'no buildings yet';
+  return `<span class="msg" style="min-width:120px">${which}</span>
+    <button class="btn sm" data-hpick="${i}" title="Select the buildings on the World map first (Ctrl+click for several)">＋ Those selected on the map</button>
+    <select class="inp" ${at('fierce')} style="width:auto">${[[1, 'a few fires'], [2, 'some'], [3, 'many']].map(([v, t]) => `<option value="${v}" ${v === (a.fierce || 2) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <span class="msg">engulfed in</span><input class="inp" type="number" min="0.5" step="1" ${at('min')} value="${a.minutes ?? 10}" style="width:64px"><span class="msg">game minutes, then</span>
+    <select class="inp" ${at('after')} style="width:auto">${RC_AFTER.map(([v, t]) => `<option value="${v}" ${v === (a.after || 'gone') ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <input class="inp" type="number" min="0" step="5" ${at('wait')} value="${a.wait ?? 30}" style="width:64px" title="Game minutes after it is engulfed"><span class="msg">minutes later</span>`;
+}
+
 // where a skill or attribute of yours counts: classes, factions, races (the game's or your mod's)
 const RC_HOW = {skills: [['major', 'Major skill of'], ['minor', 'Minor skill of'], ['faction', 'Skill of the faction'], ['race', 'Bonus for the race']],
                 attributes: [['class', 'Favoured by the class'], ['faction', 'Attribute of the faction'], ['race', 'Base value for the race']]};
@@ -265,13 +283,13 @@ function rcDraw(){
   const box = $('#myrec'), D = RC.data, k = RC.kind, one = RC_KINDS.find(x => x[0] === k)[2];
   const warn = !D.lua ? `<div class="msg warn" style="margin-bottom:10px">These are made by OpenMW Lua scripts, which a plain .esp can't carry: File → Save as… makes it an .omwaddon.</div>`
     : !D.ready ? `<div class="msg warn" style="margin-bottom:10px">Needs OpenMW ${D.needs} or newer; the Workshop starts ${D.openmw ? 'OpenMW ' + esc(D.openmw) : 'an OpenMW it can\'t date'}. Made now, they show once you play on ${D.needs}.</div>` : '';
-  box.innerHTML = `<aside class="dside"><div class="actions" style="margin-top:0"><button class="btn sm primary" id="rc-new">+ New ${one}</button><button class="btn sm" id="rc-back">← Create</button></div>
+  box.innerHTML = `<aside class="dside"><div class="actions" style="margin-top:0"><button class="btn sm primary" id="rc-new">+ New ${one}</button><button class="btn sm" id="rc-back">← Create</button>${typeof vwHosting === 'function' && !vwHosting('myrec') ? '<button class="btn sm" id="rc-win" title="Open this over the World map as a window">⧉</button>' : ''}</div>
       <div class="rctabs">${RC_KINDS.map(([kk, l]) => `<button class="btn sm ${kk === k ? 'on' : ''}" data-rctab="${kk}">${l}</button>`).join('')}</div>
       ${D[k].length ? D[k].map(e => `<div class="li ${RC.sel === e.id ? 'on' : ''}" data-rcopen="${esc(e.id)}" style="cursor:pointer;padding:6px 8px;border-radius:6px">${esc(e.name)}${((D.missing || {})[k] || {})[e.id] ? ' <span title="Something is still missing: open it to see what" style="color:#e0a040">⚠</span>' : ''}<div class="msg">${esc(e.id)}</div></div>`).join('') : `<div class="msg">None yet.</div>`}
-      ${(D.examples || []).length ? `<h4 style="margin:16px 0 6px">Start from an example</h4>
-        ${D.examples.map(x => `<div class="rcexrow"><button class="btn sm rcex" data-rcex="${x.key}" title="${esc(x.line)}">${x.icon} ${esc(x.name)}</button>${x.made
+      ${rcExamples().length ? `<h4 style="margin:16px 0 6px">Start from an example</h4>
+        ${rcExamples().map(x => `<div class="rcexrow"><button class="btn sm rcex" data-rcex="${x.key}" title="${esc(x.line)}">${x.icon} ${esc(x.name)}</button>${x.made
           ? `<button class="btn sm" data-rctry="${x.key}" title="Try it in the game: its test setup switched on, then pick where to start (${esc(x.where)})">▶</button>` : ''}</div>`).join('')}
-        <div class="msg" style="margin-top:4px">Each makes everything it needs, ready to play and to change. ▶ tries it in the game.</div>` : ''}
+        <div class="msg" style="margin-top:4px">${rcExamples().some(x => !x.form) ? 'Each makes everything it needs, ready to play and to change. ▶ tries it in the game.' : 'Each fills in the form to start from.'}</div>` : ''}
       <div class="msg" style="margin-top:14px;line-height:1.6">${k === 'traps' ? 'Works on OpenMW 0.51 too; 0.52 adds the game\'s own spell rules.' : 'New to the game in OpenMW ' + D.needs + ': made as it loads.'}
         ${typeof guideLink === 'function' ? guideLink('openmw-052.md', 'What OpenMW 0.52 adds') : ''}</div></aside>
     <main class="dmain"><div class="wrap" style="max-width:860px">
@@ -304,8 +322,9 @@ function rcKeep(){
     return;
   }
   if (k === 'happens'){
-    f.name = v('rc-name'); f.when = v('rc-when'); f.ids = ids('rc-hids'); f.water = $('#rc-water').checked;
-    const of = v('rc-often'); f.daily = of === 'daily'; f.once = of === 'once';
+    f.name = v('rc-name'); f.when = v('rc-when');
+    if ($('#rc-hq')){ f.quest = v('rc-hq'); f.stage = +v('rc-hst') || 0; f.ids = []; } else f.ids = ids('rc-hids');
+    if ($('#rc-water')){ f.water = $('#rc-water').checked; const of = v('rc-often'); f.daily = of === 'daily'; f.once = of === 'once'; }
     f.chance = +v('rc-hchance'); f.miss = v('rc-miss');
     const b = rcStatOf(v('rc-hby')); f.by = b ? Object.assign(b, {per: +v('rc-hper') || 0}) : null;
     const g = (n, i) => document.querySelector(`[data-h${n}="${i}"]`);
@@ -320,6 +339,11 @@ function rcKeep(){
       }
       if (d === 'cast') out.spell = g('spell', i).value.trim();
       if (d === 'say') out.text = g('text', i).value;
+      if (d === 'burn'){
+        const was = f.then[i] || {};
+        Object.assign(out, {refs: was.refs || [], buildings: was.buildings || [], fierce: +g('fierce', i).value || 2,
+                            minutes: +g('min', i).value || 10, after: g('after', i).value, wait: +g('wait', i).value || 0});
+      }
       return out;
     });
     return;
@@ -399,10 +423,15 @@ async function rcScripts(){
   show(0);
 }
 
+// the examples of the kind open (Skills: Fishing, Performance...; When... then...: a house that burns...)
+function rcExamples(){ return ((RC.data || {}).examples || []).filter(x => (x.kinds || []).includes(RC.kind)); }
+
 function rcBind(){
   const f = RC.form;
   $('#rc-new').onclick = () => { rcNew(); rcDraw(); };
   $('#rc-back').onclick = () => showView('createv');
+  // (the same form, in a window over the World map: what it's for, beside where it happens)
+  const rw = $('#rc-win'); if (rw) rw.onclick = () => { rcKeep(); vwRun('myrec', () => showView('myrec')); };
   document.querySelectorAll('[data-rctab]').forEach(b => b.onclick = () => { RC.kind = b.dataset.rctab; rcNew(); rcDraw(); });
   document.querySelectorAll('[data-rcopen]').forEach(el => el.onclick = () => rcOpen(el.dataset.rcopen));
   const ra = $('#rc-radd'); if (ra) ra.onclick = () => { rcKeep(); f.rises = (f.rises || []).concat([{how: 'use', ids: [], gain: 1}]); rcDraw(); };
@@ -420,6 +449,17 @@ function rcBind(){
   document.querySelectorAll('[data-hdel]').forEach(b => b.onclick = () => { rcKeep(); f.then.splice(+b.dataset.hdel, 1); rcDraw(); });
   document.querySelectorAll('[data-hdo]').forEach(s => s.onchange = () => { rcKeep(); f.then[+s.dataset.hdo] = {do: s.value}; rcDraw(); });
   const hw = $('#rc-when'); if (hw) hw.onchange = () => { rcKeep(); rcDraw(); };
+  if ($('#rc-hq')) ddSearch('rc-hq', 'DIAL', r => { $('#rc-hq').value = r.id; });
+  // (the buildings a fire takes: those selected on the World map, one or several)
+  document.querySelectorAll('[data-hpick]').forEach(b => b.onclick = () => {
+    const sel = typeof selectionRefs === 'function' ? selectionRefs() : [];
+    if (!sel.length) return toast('Select the buildings on the World map first (Ctrl+click for several), then this.', true);
+    rcKeep();
+    const a = f.then[+b.dataset.hpick];
+    a.refs = sel.map(([c, r]) => ({cell: c, ref: r.k}));
+    a.buildings = sel.map(([_c, r]) => ({id: r.id}));
+    rcDraw();
+  });
   document.querySelectorAll('[id^="rc-hid-"]').forEach(i => { if (!i.id.endsWith('-l')) ddSearch(i.id, 'MISC,INGR,ALCH,WEAP,ARMO,CLOT,BOOK,APPA,LOCK,PROB,REPA,LIGH', r => { i.value = r.id; }); });
   document.querySelectorAll('[id^="rc-hsp-"]').forEach(i => { if (!i.id.endsWith('-l')) ddSearch(i.id, 'SPEL', r => { i.value = r.id; }); });
   if ($('#rc-spell')) ddSearch('rc-spell', 'SPEL', r => { RC.form.spell = r.id; $('#rc-spell').value = r.id; });
@@ -456,6 +496,11 @@ function rcBind(){
   });
   document.querySelectorAll('[data-rcex]').forEach(b => b.onclick = async () => {
     const x = RC.data.examples.find(e => e.key === b.dataset.rcex);
+    if (x.form){
+      // (a start for the form: nothing made until Make)
+      RC.sel = null; RC.form = JSON.parse(JSON.stringify(x.form)); rcDraw();
+      return toast(x.next || 'Filled in: change it as you like, then Make.');
+    }
     if (!confirm(`Add the ${x.name} example to your mod?
 
 ${x.line}

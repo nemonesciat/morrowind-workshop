@@ -273,6 +273,8 @@ textarea.inp.code{font:12.5px/1.5 var(--mono);min-height:260px;white-space:pre}
 .home-hero h1{margin-bottom:4px}
 .home-hero .lead{max-width:720px}
 .home-proj{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 22px}
+.home-rescue-more{margin:-8px 0 16px}.home-rescue-more summary{cursor:pointer}.home-rescue-more .home-rescue{margin:6px 0 0}
+.home-rescue{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-12px 0 16px;padding:8px 12px;border:1px solid var(--amber);border-radius:8px;background:color-mix(in srgb,var(--amber) 12%,transparent)}
 .cgrid.home-cards{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));max-width:1080px}
 .home-cards .ccard{display:flex;flex-direction:column;gap:2px;min-height:150px}
 .home-cards .ccard[data-tour="house"]{border-color:color-mix(in srgb,var(--gold) 60%,var(--line))}
@@ -1348,6 +1350,7 @@ async function poll(){
     S.modSeen = mod;
     if (W.key) worldOpen(W.key, true);
     if (pageOn('mymod')) renderMyMod();
+    rescueNote();
     return;
   }
   $('#loading').style.display = 'flex';
@@ -1359,6 +1362,29 @@ async function poll(){
   $('#lstep').textContent = p.step || 'Working…';
   $('#lbar').style.width = Math.min(100, 100 * (p.done||0) / (p.total||1)).toFixed(1) + '%';
   setTimeout(poll, 300);
+}
+
+// (once a start: unsaved work another mod was left with, said wherever the Workshop opens; Home lists it)
+async function rescueNote(){
+  rescueAfterSwitch();
+  if (S.rescueNoted) return;
+  S.rescueNoted = true;
+  let left = [];
+  try { left = (await api('/api/unsaved/left')).left || []; } catch (e){ return; }
+  const p = S.summary && S.summary.project, other = left.filter(x => !p || x.name !== p.name);
+  const mine = left.find(x => p && x.name === p.name && x.kind === 'history');
+  if (mine) toast(`${mine.n} big change${mine.n === 1 ? '' : 's'} to ${mine.name} were never saved when the Workshop stopped. Home has them: Get it back.`);
+  else if (other.length) toast(`Unsaved work was left in ${other[0].name}${other.length > 1 ? ` (and ${other.length - 1} other mod${other.length === 2 ? '' : 's'})` : ''} when the Workshop closed. Home has it: Get it back.`);
+}
+// (Home's "Get it back" for a mod that wasn't open: once it is, its big changes never saved put back; a recovery copy
+// is taken by recoveryOffer)
+async function rescueAfterSwitch(){
+  let want = null; try { want = sessionStorage.getItem('ws-rescue'); } catch (e){}
+  const p = S.summary && S.summary.project;
+  if (!want || !p || want !== p.name || p.recovery) return;
+  try { sessionStorage.removeItem('ws-rescue'); } catch (e){}
+  try { const r = await post0('/api/unsaved/recover', {}); toast((r.text || 'Got it back') + '. Save keeps it; Undo takes it back.'); await refreshAfterEdits(true); unsavedNote(true); }
+  catch (e){ toast(e.message, true); }
 }
 
 // First run on a computer where OpenMW isn't found or hasn't been set up yet: say what to do.
@@ -2352,14 +2378,25 @@ function unsavedNote(u, rec){
   if (rec !== undefined) recoveryOffer(rec);
 }
 function recoveryOffer(rec){
+  // (an offer up for work that is no longer on offer, taken or let go from another window or for another mod: closed)
+  const up = document.querySelector('.modal-bg[data-recover]');
+  if (up && (!rec || up.dataset.recover !== (rec.name || '') + rec.day + rec.time)) up.remove();
   if (!rec || (typeof TW !== 'undefined' && TW.second) || document.querySelector('.modal-bg[data-recover]')) return;
-  const key = (S.summary.project.name || '') + rec.day + rec.time;
+  // (Home's "Get it back" for this mod, which switched to it: taken at once, not asked again)
+  let want = null; try { want = sessionStorage.getItem('ws-rescue'); } catch (e){}
+  if (want && want === S.summary.project.name){
+    try { sessionStorage.removeItem('ws-rescue'); } catch (e){}
+    post0('/api/unsaved/recover', {}).then(async r => { toast((r.text || 'Got it back') + '. Save keeps it; Undo takes it back.'); await refreshAfterEdits(true); unsavedNote(true); })
+      .catch(e => toast(e.message, true));
+    return;
+  }
+  const name = rec.name || S.summary.project.name || '', key = name + rec.day + rec.time;
   if (S.recoverySeen === key) return;
   S.recoverySeen = key;
-  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.dataset.recover = '1';
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.dataset.recover = key;
   const day = rec.day === new Date().toISOString().slice(0, 10) ? '' : ' on ' + rec.day;
   bg.innerHTML = `<div class="modal" style="width:min(460px,94vw)"><h2>You have unsaved changes from ${esc(rec.time)}${esc(day)}</h2>
-    <p class="msg" title="The Workshop closed before they were saved. They were kept in a copy beside the mod, never in the mod itself.">${esc(S.summary.project.name)} was closed with them unsaved.</p>
+    <p class="msg" title="The Workshop closed before they were saved. They were kept in a copy beside the mod, never in the mod itself.">${esc(name)} was closed with them unsaved.</p>
     <div class="msg err" id="rc-err"></div>
     <div class="foot"><button class="btn" id="rc-drop">Throw them away</button><button class="btn primary" id="rc-get">Get them back</button></div></div>`;
   document.body.appendChild(bg);

@@ -423,7 +423,7 @@ function cfMenuAt(e, hit, at, locked, opt){
       }
       const when = r.type === 'BOOK' ? 'read' : ITEMS.includes(r.type) ? 'use' : 'activate';
       const verb = {read: 'read', use: 'used', activate: r.type === 'CONT' || r.type === 'DOOR' ? 'opened' : 'activated'}[when];
-      items.push({label: `⚡ When ${verb}…`, act: () => rcOpenWith('happens', {name: '', when, ids: [r.id], water: false, daily: false, once: false, chance: 100, by: null, miss: '', then: [{do: 'say', text: ''}]})});
+      items.push({label: `⚡ When ${verb}…`, act: () => vwRun('myrec', () => rcOpenWith('happens', {name: '', when, ids: [r.id], water: false, daily: false, once: false, chance: 100, by: null, miss: '', then: [{do: 'say', text: ''}]}))});
     }
     if (r.type === 'NPC_' || r.type === 'CREA'){ sep(); items.push({label: '💬 Dialogue', act: () => selAction('talk')}, {label: r.type === 'CREA' ? '🐾 Edit creature' : '👤 Edit character', act: () => selAction('char')}); }
     sep();

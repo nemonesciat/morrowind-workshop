@@ -74,7 +74,7 @@ class _EditLock:
 # (what Undo, Redo or another mod would pull from under a town being made while it lets other clicks in)
 WHOLE_MOD = ('/api/undo', '/api/redo', '/api/undo_group', '/api/undo_entry', '/api/revert', '/api/backups/restore',
              '/api/project/open', '/api/project/new', '/api/project/adopt', '/api/project/merge', '/api/project/saveas', '/api/project/close',
-             '/api/project/enable', '/api/adopt/pick', '/api/group', '/api/unsaved/recover', '/api/unsaved/discard')
+             '/api/project/enable', '/api/adopt/pick', '/api/group', '/api/unsaved/recover', '/api/unsaved/discard', '/api/unsaved/drop', '/api/unsaved/rebuild')
 
 
 _stamp = [0.0, 0.0]
@@ -606,6 +606,80 @@ def open_folder(path):
     return {'ok': True, 'path': path}
 
 
+def _light(name):
+    """A mod by name, not read: enough for its recovery copies and history folder."""
+    info = Project.__new__(Project)
+    info.path = os.path.join(PROJECTS_DIR, os.path.basename(name) + '.json')
+    info.name, info.log = os.path.basename(name), []
+    return info
+
+
+def _never_saved_count(info):
+    """How many big changes a session left in a mod's history folder and never saved: set aside already (the mod
+    opened since), or newer than the mod's file (not yet opened). 0 while a recovery copy holds them."""
+    if info.earlier_copies():
+        return 0
+    n = len(info.never_saved())
+    if n:
+        return n
+    hd = info._history_dir()
+    try:
+        t = os.path.getmtime(info.path)
+        return sum(1 for f in os.listdir(hd) if f.endswith('.json') and os.path.getmtime(os.path.join(hd, f)) > t + 1)
+    except OSError:
+        return 0
+
+
+def unsaved_left():
+    """[{name, kind 'copy' | 'history', time, day, n}] of the mods with work a session left unsaved: a recovery copy
+    (the newest), or else big changes found in its history folder that were never saved. Newest first."""
+    out = []
+    if not os.path.isdir(PROJECTS_DIR):
+        return out
+    p = db.project
+    for f in sorted(os.listdir(PROJECTS_DIR)):
+        if not f.endswith('.json'):
+            continue
+        name = f[:-5]
+        info = p if p is not None and os.path.normcase(os.path.abspath(p.path)) == os.path.normcase(os.path.abspath(os.path.join(PROJECTS_DIR, f))) else _light(name)
+        r = info.recovery_info()
+        if r:
+            when = r['since'] or r['time']
+            kind, n = 'copy', 1 + r['more']
+        else:
+            # (the open mod: only what was set aside as it opened; its newer files are this session's own)
+            n = len(info.never_saved()) if info is p else _never_saved_count(info)
+            if not n:
+                continue
+            fs = info.never_saved() or []
+            when = max((os.path.getmtime(x) for x in fs), default=os.path.getmtime(info._history_dir()))
+            kind = 'history'
+        t = time.localtime(when)
+        out.append({'name': name, 'kind': kind, 'n': n, 'time': time.strftime('%H:%M', t), 'day': time.strftime('%Y-%m-%d', t), 't': when})
+    out.sort(key=lambda x: -x['t'])                 # (the newest first)
+    return out
+
+
+def drop_unsaved(name):
+    """Home's "Throw it away": a session's unsaved work left beside a mod, gone (its recovery copies, or the big changes
+    never saved). The open mod's work of this session is never touched."""
+    p = db.project
+    info = p if p is not None and p.name == os.path.basename(name or '') else _light(name or '')
+    info.drop_earlier(keep_session=info is p)
+    info.drop_never_saved()
+    if info is not p:
+        # (a mod not opened since: its history files newer than its file, never saved)
+        try:
+            t = os.path.getmtime(info.path)
+            hd = info._history_dir()
+            for f in os.listdir(hd):
+                if f.endswith('.json') and os.path.getmtime(os.path.join(hd, f)) > t + 1:
+                    os.remove(os.path.join(hd, f))
+        except OSError:
+            pass
+    return {'ok': True, 'reload': False}
+
+
 def recover_unsaved():
     """"Get them back": the recovery copy a Workshop left when it closed with changes unsaved, put in as the mod is
     now; one Undo step goes back to the mod as it was saved. The changes are unsaved again, from when they were made."""
@@ -616,8 +690,11 @@ def recover_unsaved():
     try:
         d = p.read_recovery()
     except (OSError, ValueError):
+        if p.never_saved():
+            return editing.rebuild_from_history(db)
         raise editing.EditError('There are no unsaved changes to get back.')
     since = d.pop('unsaved_since', None) or time.time()
+    src = d.pop('_from', None)
     d.pop('recovery_of', None)
     log = d.get('log') or []
     for e in log:
@@ -631,6 +708,8 @@ def recover_unsaved():
     p.unsaved_since = since
     db.sync_project()
     e = editing.commit(db, 'Got back unsaved changes from %s' % time.strftime('%H:%M', time.localtime(since)))
+    if src:
+        p.drop_earlier(src)                 # (the copy taken: in the mod now, unsaved, kept by this run's own copy)
     return {'ok': True, 'text': e['text'] if e else ''}
 
 
@@ -1072,6 +1151,10 @@ class Handler(BaseHTTPRequestHandler):
                 # the scripts the 0.52 forms wrote, each with what it does (Create > See the script)
                 import myrecords
                 self._json({'scripts': myrecords.scripts(db) if db.project else []})
+            elif u.path == '/api/unsaved/left':
+                # unsaved work left by a Workshop that closed before it was saved (a crash), for every mod: Home offers
+                # it at once, whichever mod opens first (a tester lost an afternoon's work, 2026-11-29)
+                self._json({'left': unsaved_left()})
             elif u.path == '/api/myrecords':
                 # your own skills, attributes and weathers (OpenMW 0.52's custom records: myrecords.py)
                 import myrecords
@@ -2340,13 +2423,23 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception as e:
                         print('records script not checked:', e)
                     return self._json(editing.save(db))
+                if u.path == '/api/unsaved/drop':
+                    # (Home's "Throw it away" for a mod that is not open: its recovery copy goes, the mod as last saved)
+                    return self._json(drop_unsaved(body.get('name') or ''))
+                if u.path == '/api/unsaved/rebuild':
+                    # (big changes a session made and never saved, with no recovery copy: back from the history folder)
+                    return self._json(editing.rebuild_from_history(db))
                 if u.path == '/api/unsaved/recover':
                     return self._json(recover_unsaved())
                 if u.path == '/api/unsaved/discard':
                     # (from the recovery prompt, with changes made since it came up: those are kept, and only the old
                     # copy is let go; "Throw them away" threw the newer work out with it, an audit 2026-11-26)
-                    if body.get('old_only') and editing.unsaved(db):
-                        return self._json({'ok': True, 'reload': False, 'kept': True})
+                    if body.get('old_only'):
+                        # (the earlier session's copy on offer, and only it: this session's work stays)
+                        info = db.project.recovery_info() if db.project else None
+                        if info:
+                            db.project.drop_earlier(info['path'])
+                        return self._json({'ok': True, 'reload': False, 'kept': bool(editing.unsaved(db))})
                     return self._json({'ok': True, 'reload': throw_away_unsaved()})
                 if u.path == '/api/doors/face':
                     # (Health check's "Set them at their doors": every made door's arrival at its partner's face)

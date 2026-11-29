@@ -8,7 +8,9 @@
   if (typeof VW !== 'undefined') for (const v of Object.keys(VW.wins)) vwClose(v);
   // (what is on top of a button that can't be reached, for the report)
   const covers = {}, under = el => { const r = el.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    if (!t) return 'nothing (off the window?)'; const w = t.closest('[id]'); return (t.id || t.className || t.tagName) + (w && w !== t ? ' in #' + w.id : ''); };
+    if (!t) return 'nothing (off the window?)'; const w = t.closest('[id]'), m = t.closest('.modal-bg');
+    // (a dialog over it: named by its heading, to tell which one came up)
+    const h = m && m.querySelector('h2, h3, b'); return (t.id || t.className || t.tagName) + (w && w !== t ? ' in #' + w.id : '') + (h ? ' "' + m.textContent.replace(/\s+/g, ' ').slice(0, 160) + '" (mod open: ' + ((S.summary || {}).project || {}).name + ')' : ''); };
   const reach = el => hit(el) ? 'bar' : (el && el.classList.contains('tb-over') && hit($('#vbar-more')) ? 'more' : 'NO');
   for (const mode of ['words', 'icons', 'float']){
     TB.float = mode === 'float'; TB.words = mode === 'words'; tbApply(); v3Tools(); await wait(400);

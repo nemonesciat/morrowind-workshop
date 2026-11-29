@@ -318,8 +318,44 @@ const HOME_KINDS = {CELL: 'places', NPC_: 'people', CREA: 'creatures', DIAL: 'to
   SSCR: 'start scripts', BSGN: 'birthsigns', RACE: 'races', LTEX: 'ground textures', BODY: 'body parts', REPA: 'repair tools', APPA: 'apparatus',
   LOCK: 'lockpicks', PROB: 'probes', SNDG: 'creature sounds'};
 // filled in after Home is drawn: what your mod holds, when it was saved, your other mods, the game
+// Unsaved work a Workshop left when it closed before it was saved (a crash), for any mod, at the top of Home: the
+// open mod's own prompt came up only once that mod was open (a tester lost an afternoon's work, 2026-11-29)
+async function homeRescue(){
+  const box = $('#home-rescue'); if (!box) return;
+  let left = [];
+  try { left = (await api('/api/unsaved/left')).left || []; } catch (e){ return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const when = x => `${esc(x.time)}${x.day === today ? '' : ' on ' + esc(x.day)}`;
+  const row = x => `<div class="home-rescue">${x.kind === 'history'
+      ? `<span>⚠ <b>${x.n} big change${x.n === 1 ? '' : 's'} never saved in ${esc(x.name)}</b>, until ${when(x)}</span>
+    <span class="msg" title="The Workshop stopped before they were saved, with no recovery copy. Big changes (land, towns, groups) were kept in the mod's history folder; small ones were not.">small ones are lost</span>`
+      : `<span>⚠ <b>Unsaved work in ${esc(x.name)}</b> from ${when(x)}</span>
+    <span class="msg" title="The Workshop closed before it was saved. It was kept in a copy beside the mod, never in the mod itself.">closed before it was saved</span>`}
+    <button class="btn sm primary" data-rescue="${esc(x.name)}">Get it back</button><button class="btn sm" data-rescuedrop="${esc(x.name)}" data-t="${esc(x.time)}">Throw it away</button></div>`;
+  // (the newest two; older ones folded away)
+  box.innerHTML = left.slice(0, 2).map(row).join('') + (left.length > 2 ? `<details class="home-rescue-more"><summary class="msg">${left.length - 2} more mod${left.length === 3 ? '' : 's'} with unsaved work left</summary>${left.slice(2).map(row).join('')}</details>` : '');
+  box.querySelectorAll('[data-rescue]').forEach(b => b.onclick = () => rescueGet(b.dataset.rescue));
+  box.querySelectorAll('[data-rescuedrop]').forEach(b => b.onclick = async () => {
+    if (!confirm(`Throw away the unsaved work left in ${b.dataset.rescuedrop} (${b.dataset.t})?\n\nThe mod stays as it was last saved. This can't be undone.`)) return;
+    try { const r = await post('/api/unsaved/drop', {name: b.dataset.rescuedrop}); toast('Thrown away.'); if (r.reload) setTimeout(poll, 300); else homeRescue(); }
+    catch (e){ toast(e.message, true); }
+  });
+}
+// "Get it back": the open mod's straight away; another mod's once it is open (index.html's recoveryOffer takes it then)
+async function rescueGet(name){
+  const p = S.summary && S.summary.project;
+  if (p && p.name === name){
+    try { const r = await post0('/api/unsaved/recover', {}); toast((r.text || 'Got it back') + '. Save keeps it; Undo takes it back.'); await refreshAfterEdits(true); unsavedNote(true); homeRescue(); }
+    catch (e){ toast(e.message, true); }
+    return;
+  }
+  try { sessionStorage.setItem('ws-rescue', name); } catch (e){}
+  fileSwitch(name);                 // (then rescueAfterSwitch, or recoveryOffer, takes it)
+}
+
 async function homeFill(){
   const w = $('#guidewrap'); if (!w) return;
+  homeRescue();
   const kinds = w.querySelector('#home-kinds');
   if (kinds) try {
     const pr = await api('/api/project'), n = {};
@@ -365,6 +401,7 @@ function renderGuide(){
     <div class="home-proj">${p
       ? `<span>Working on <b>${esc(p.name)}</b></span><button class="btn sm" data-gview="mymod">My mod</button><button class="btn sm" id="home-switch">Open another…</button>`
       : `<button class="btn primary" id="home-new">＋ Start a mod</button><span class="msg">Give it a name. Save (${HELP_KEY('Ctrl+S')}) writes your work into it, and Undo (${HELP_KEY('Ctrl+Z')}) takes anything back.</span>`}</div>
+    <div id="home-rescue"></div>
   </div>
 
   <div class="home-jump">${HOME_JUMP.map(([v, ic, t, m]) => `<button class="hj" ${v === 'browse' ? 'data-home="browse"' : `data-gview="${v}"`} title="${esc(m)}">

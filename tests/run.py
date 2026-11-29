@@ -87,6 +87,19 @@ def judge_scriptable(r):
     return bad
 
 
+def judge_when_then(r):
+    if not r.get('found'): return ['no house in Seyda Neen to set alight: %r' % r]
+    bad = []
+    sk, hp, lk = r.get('skills') or [], r.get('happens') or [], r.get('looks') or []
+    if 'fishing' not in sk or 'burning' in sk: bad.append("Skills' examples: %r" % sk)
+    if 'burning' not in hp or 'fishing' in hp: bad.append("When... then...'s examples: %r" % hp)
+    if len(lk) < 2 or 'burning' in lk: bad.append("Look at's examples: %r" % lk)
+    if r.get('when') != 'stage' or not r.get('quest') or not r.get('noOnlyIf'): bad.append("the burning example's form: %r" % {k: r.get(k) for k in ('when', 'quest', 'noOnlyIf')})
+    if not r.get('pickBtn') or not r.get('taken'): bad.append('the house not taken from the map: %r' % r.get('row'))
+    if not r.get('inWindow'): bad.append('the form not in a window over the map')
+    return bad
+
+
 def judge_cells(r):
     bad = []
     if not r.get('open'): bad.append('the panel did not open')
@@ -163,6 +176,7 @@ def page_tests(widths, mod):
             ('Lock and hide in the Objects list', 'lock_and_hide.js', INSIDE, widths[:1], judge_lock),
             ('The Cells list', 'cell_list.js', OUTSIDE, widths[:1], judge_cells),
             ('Make scriptable', 'make_scriptable.js', OUTSIDE, widths[:1], judge_scriptable),
+            ('When... then...', 'when_then.js', OUTSIDE, widths[:1], judge_when_then),
             ("What's this?", 'help_mode.js', OUTSIDE, widths[:1], judge_help),
             ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
             ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]
@@ -208,7 +222,7 @@ def main():
             if a.only != 'api' or not a.quick:
                 srv.new_mod(mod)
             if a.only != 'ui' and not a.quick:
-                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'close_mod.py'):
+                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'when_then.py', 'unsaved_left.py', 'close_mod.py'):
                     p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                     fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]

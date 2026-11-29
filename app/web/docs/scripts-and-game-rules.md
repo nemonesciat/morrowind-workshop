@@ -93,6 +93,15 @@ it for **⚙ Make the statics scriptable…** to give all of them one script at 
 The window can write the script too: **gone once a quest reaches a stage**, or **there only once it does**. A town
 a quest destroys is one group made "gone", the ruins that replace it another made "there only", at the same stage.
 
+### Buildings that burn
+
+Burning buildings is a **When… then…** (Create › When… then…; **🔥 A house that burns** in its examples fills it in).
+**When** a quest reaches a stage, **then** *Set buildings alight*: select the buildings on the World map and press
+**＋ Those selected on the map**. The fire catches at one spot and spreads over the roofs, then the walls, until they
+are engulfed in the game minutes you give; then it burns down (the fire and the buildings gone), goes out, or burns on.
+It is the game's own fire and smoke, made by your mod's When… then… script as the minutes come, wherever the player is:
+nothing placed, no script of its own.
+
 ## Scenes
 
 A scene is a cutscene: camera shots, people playing their animations, spoken lines, music, fades, videos, and what

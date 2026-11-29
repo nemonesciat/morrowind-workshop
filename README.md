@@ -217,7 +217,7 @@ once, run in a separate process, and are cached.
     cache the results.
   - **Magic**: `items.py` and `items_ed.py` are items, spells, enchantments and potions;
     `myeffects.py` makes your own magic effects and their Lua (one actor script shared by every mod made
-    with the Workshop); `tdeffects.py` brings in Tamriel
+    with the Workshop, put by a watcher only on those the magic lands on); `tdeffects.py` brings in Tamriel
     Data's effects; `lua_check.py` checks Lua before it is saved.
   - **Library**: `library.py` reads OBJ, glTF, COLLADA and FBX, `blendread.py` Blender files, and
     `nifwrite.py` writes Morrowind models; `pack.py` and `packshelf.py` make, open and share packs.
@@ -228,6 +228,7 @@ once, run in a separate process, and are cached.
     walking paths; `mechanism.py` and `riders.py` secret entrances and what rides on sliding panels;
     `scriptable.py` (with `web/scriptable.js`) Make scriptable, statics made activators and the quest scripts
     written for them;
+    `burning.py` where a burning building's fire goes and when each flame catches, for When… then… to light;
     `dwemer.py` the dungeons (Dwemer ruins, caves, tombs, Daedric ruins).
   - **Dialogue**: `dialogue.py` reads and writes topics, lines and quests in the game's order;
     `convo.py` works out what a character can say and which line wins for a given state (the map,
@@ -288,6 +289,10 @@ The code in this repository was written with the help of Claude, an AI by Anthro
 author's direction and testing. The Workshop contains no AI-generated game assets. It needs no AI
 and no account: its optional Write with AI uses a model running on your own PC, and coding agents
 you run yourself can connect to it (Settings › AI).
+
+## Contributing
+
+Fixes, tests on other systems and ideas are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how to send them.
 
 ## Licence
 

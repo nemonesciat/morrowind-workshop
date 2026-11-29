@@ -1174,10 +1174,10 @@ class Database:
 
     def _recovery(self, p):
         import editing
-        if not editing.HOLD[0] or editing.unsaved(self):
+        if not editing.HOLD[0]:
             return None
-        r = p.recovery_info()
+        r = p.recovery_info()      # (an earlier session's: offered even once this one has changes of its own)
         if not r:
             return None
         return {'time': time.strftime('%H:%M', time.localtime(r['since'] or r['time'])),
-                'day': time.strftime('%Y-%m-%d', time.localtime(r['since'] or r['time']))}
+                'day': time.strftime('%Y-%m-%d', time.localtime(r['since'] or r['time'])), 'name': p.name}

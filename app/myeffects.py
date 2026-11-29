@@ -667,6 +667,72 @@ def actor_text(lst):
 SHARED_DIR = 'scripts/morrowind_workshop'
 
 
+# The watcher: one global script, the same file in every Workshop mod, that puts the shared actor script on the actors
+# an effect of ours lands on and takes it off when they are done with it. On everyone, as the .omwscripts once put it,
+# a crowded town ran it on every person near the player (Narsis, a tester's Lua profiler, 2026-11-29: ~230 copies,
+# 650 KB, each looking at its spells four times a second); now it runs on the few the magic touches.
+WATCH_LUA = '''-- Made by Morrowind Workshop: puts the shared magic effects script on the people and creatures an effect made with the
+-- Workshop lands on, and takes it off again when they are done with it. The same file in each such mod.
+local types = require('openmw.types')
+local world = require('openmw.world')
+local okV, vfs = pcall(require, 'openmw.vfs')
+
+local SCRIPT = '@PATH@'
+local IDS, RAISE, INSTANT = {}, false, false
+if okV then
+  for path in vfs.pathsWithPrefix('@FOLDER@') do
+    if path:sub(-4):lower() == '.lua' then
+      local name = path:sub(1, -5):gsub('[/\\\\]', '.')
+      local ok, t = pcall(require, name)
+      if ok and type(t) == 'table' then
+        if t.instant then INSTANT = true end
+        for id, steps in pairs(t.does or {}) do
+          IDS[id] = true
+          for _, d in ipairs(steps) do if d.kind == 'resurrect' then RAISE = true end end
+        end
+      end
+    end
+  end
+end
+-- (an effect with no duration stays on them about a second: looked for more often then)
+local POLL = INSTANT and 0.1 or 0.25
+
+local function ours(a)
+  for _, spell in pairs(types.Actor.activeSpells(a)) do
+    for _, e in pairs(spell.effects) do
+      if IDS[e.id] then return true end
+    end
+  end
+  return false
+end
+
+local wait = 0
+return {
+  engineHandlers = {
+    onUpdate = function(dt)
+      wait = wait + dt
+      if wait < POLL or next(IDS) == nil then return end
+      wait = 0
+      for _, a in ipairs(world.activeActors) do
+        if not types.Player.objectIsInstance(a) and not a:hasScript(SCRIPT) then
+          local ok, yes = pcall(function() return (RAISE and types.Actor.isDead(a)) or ours(a) end)
+          if ok and yes then a:addScript(SCRIPT) end
+        end
+      end
+    end,
+  },
+  eventHandlers = {
+    WS_WorkshopEffectsIdle = function(e)
+      local a = e and e.actor
+      if e.script == SCRIPT and a and a:isValid() and a:hasScript(SCRIPT) and not types.Player.objectIsInstance(a) then
+        a:removeScript(SCRIPT)
+      end
+    end,
+  },
+}
+'''
+
+
 def _shared():
     """(path of the shared actor script, folder of the tables it reads, its text)."""
     if 'text' not in _shared_memo:
@@ -690,11 +756,13 @@ def _shared():
                 'end')
         head = ('-- Made by Morrowind Workshop: what the magic effects of every mod made with it do (Create > New magic\n'
                 '-- effect). The same file in each such mod; each mod\'s own effects are in the folder beside it.\n')
-        body = ACTOR_LUA.split('\n', 1)[1]
-        ver = hashlib.sha1((head + body + load).encode('utf-8')).hexdigest()[:8]
+        body = ACTOR_LUA.split('\n', 1)[1].replace("local WATCHED, SELF_PATH = false, ''", "local WATCHED, SELF_PATH = true, '@PATH@'", 1)
+        ver = hashlib.sha1((head + body + load + WATCH_LUA).encode('utf-8')).hexdigest()[:8]
         folder = find % ver
-        text = head + body % ('', load % folder)
-        _shared_memo.update(path=SHARED_DIR + '/effects_actor_%s.lua' % ver, folder=folder, text=text)
+        path = SHARED_DIR + '/effects_actor_%s.lua' % ver
+        text = (head + body % ('', load % folder)).replace('@PATH@', path)
+        _shared_memo.update(path=path, folder=folder, text=text, watch=SHARED_DIR + '/effects_watch_%s.lua' % ver,
+                            watch_text=WATCH_LUA.replace('@PATH@', path).replace('@FOLDER@', folder))
     m = _shared_memo
     return m['path'], m['folder'], m['text']
 
@@ -712,9 +780,16 @@ def shared_outputs(scripts, slug):
     if not rows or fns:
         return None
     path, folder, text = _shared()
+    m = _shared_memo
     table = ('-- Made by Morrowind Workshop: what this mod\'s own magic effects do, read by %s.\n'
              'return { slug = %s, instant = %s, does = {\n%s\n} }\n') % (path.rsplit('/', 1)[1], _lua(slug), 'true' if instant else 'false', '\n'.join(rows))
-    return {path: text, '%s%s.lua' % (folder, slug): table}
+    return {path: text, m['watch']: m['watch_text'], '%s%s.lua' % (folder, slug): table}
+
+
+def shared_lines():
+    """The .omwscripts lines of the shared scripts: the actor script on the player, and put on others by the watcher."""
+    _shared()
+    return ['PLAYER, CUSTOM: %s' % _shared_memo['path'], 'GLOBAL: %s' % _shared_memo['watch']]
 
 
 def _kept(scripts):
@@ -817,6 +892,12 @@ local restored = nil       -- old key -> saved state, until the first frame afte
 -- cost anything)
 local INSTANT = false
 for _, t in ipairs(TABLES) do if t.instant then INSTANT = true end end
+-- (the shared script is put on an actor by the watcher when an effect of ours lands, and taken off again once it has
+-- had nothing to do a while; a mod's own script is on everyone, as its .omwscripts puts it)
+local WATCHED, SELF_PATH = false, ''
+local RAISE = false           -- (raising the dead: kept on a corpse, where a spell cast at it is caught)
+for _, list in pairs(DOES) do for _, e in ipairs(list) do for _, d in ipairs(e.d) do if d.kind == 'resurrect' then RAISE = true end end end end
+local idleSince = nil
 local POLL = INSTANT and 0.1 or 0.25
 local isPlayer = types.Player.objectIsInstance(self)
 local gen, lastT, busy = 0, nil, false
@@ -1141,6 +1222,14 @@ tick = function()
   if not busy or dt <= 0 then dt = math.min(math.max(dt, 0.001), 1 / 30) end
   update(dt)
   busy = isPlayer or POLL == 0 or restored ~= nil or #later > 0 or next(active) ~= nil
+  if WATCHED and not isPlayer then
+    if busy or (RAISE and Actor.isDead(self)) then idleSince = nil
+    elseif not idleSince then idleSince = now
+    elseif now - idleSince > 3 then
+      idleSince = math.huge
+      core.sendGlobalEvent('WS_WorkshopEffectsIdle', { actor = self.object, script = SELF_PATH })
+    end
+  end
   arm(busy and 0 or POLL)
 end
 

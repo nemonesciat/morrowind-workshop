@@ -24,16 +24,37 @@ MIST = re.compile(r'bitter coast|grazelands|ascadian|lagoon|marsh|swamp|mournhol
 INSTRUMENT = re.compile(r'\b(lute|drum|fiddle|flute|bagpipes?|harp|lyre)\b', re.I)
 FLORA = re.compile(r'flora|kollop', re.I)
 
+# Each kind of the Create page lists its own (kinds); one with a form fills in that kind's form to start from, nothing
+# made until Make (the user, 2026-11-29: "each of these needs to be its own list when selected", and a burning house as
+# a When... then... rather than one more entry on the right-click menu)
 EXAMPLES = [
-    {'key': 'fishing', 'icon': '🎣', 'name': 'Fishing', 'line': 'A skill: use a fishing pole by the water, and with skill a fish bites.'},
-    {'key': 'piety', 'icon': '🙏', 'name': 'Piety', 'line': 'An attribute and two skills: pray at shrines, read holy books; blessings grow with it.'},
-    {'key': 'aurora', 'icon': '🌌', 'name': 'Aurora', 'line': 'A night weather of the north: glowing curtains over the sky.'},
-    {'key': 'arcane', 'icon': '🌀', 'name': 'Arcane storm', 'line': 'A violet storm of falling sparks over the ash lands.'},
-    {'key': 'mist', 'icon': '🌫', 'name': 'Mourning mist', 'line': 'A pale night mist on the coasts and marshes.'},
-    {'key': 'cursed', 'icon': '⚠', 'name': 'Cursed chest', 'line': 'A chest that strikes whoever opens it.'},
-    {'key': 'treasure', 'icon': '✨', 'name': 'Glowing treasure', 'line': 'A chest that glows until opened, filled by the player\'s level.'},
-    {'key': 'performance', 'icon': '🪕', 'name': 'Performance', 'line': 'A skill: play a lute or a drum, and with skill passers-by toss you coins.'},
-    {'key': 'foraging', 'icon': '🌿', 'name': 'Foraging', 'line': 'A skill: pick from plants, and with skill you find one more of what they hold.'},
+    {'key': 'fishing', 'kinds': ['skills'], 'icon': '🎣', 'name': 'Fishing', 'line': 'A skill: use a fishing pole by the water, and with skill a fish bites.'},
+    {'key': 'performance', 'kinds': ['skills', 'happens'], 'icon': '🪕', 'name': 'Performance', 'line': 'A skill: play a lute or a drum, and with skill passers-by toss you coins.'},
+    {'key': 'foraging', 'kinds': ['skills', 'happens'], 'icon': '🌿', 'name': 'Foraging', 'line': 'A skill: pick from plants, and with skill you find one more of what they hold.'},
+    {'key': 'piety', 'kinds': ['attributes'], 'icon': '🙏', 'name': 'Piety', 'line': 'An attribute and two skills: pray at shrines, read holy books; blessings grow with it.'},
+    {'key': 'sanity', 'kinds': ['attributes'], 'icon': '🌀', 'name': 'Sanity', 'line': 'An attribute the Daedric books wear down for a while as they are read.'},
+    {'key': 'aurora', 'kinds': ['weathers'], 'icon': '🌌', 'name': 'Aurora', 'line': 'A night weather of the north: glowing curtains over the sky.'},
+    {'key': 'arcane', 'kinds': ['weathers'], 'icon': '🌀', 'name': 'Arcane storm', 'line': 'A violet storm of falling sparks over the ash lands.'},
+    {'key': 'mist', 'kinds': ['weathers'], 'icon': '🌫', 'name': 'Mourning mist', 'line': 'A pale night mist on the coasts and marshes.'},
+    {'key': 'beasts', 'kinds': ['lists'], 'icon': '🦎', 'name': 'Beasts of the Grazelands', 'line': 'Kagouti and alit among the creatures met on the Grazelands.'},
+    {'key': 'potions', 'kinds': ['lists'], 'icon': '🧪', 'name': 'Potions in the loot', 'line': 'Restoring potions among the random potions found, at higher levels.'},
+    {'key': 'treasure', 'kinds': ['loot'], 'icon': '✨', 'name': 'Glowing treasure', 'line': 'A chest that glows until opened, filled by the player\'s level.'},
+    {'key': 'urns', 'kinds': ['loot'], 'icon': '⚱', 'name': 'Urns of the dead', 'line': 'The game\'s urns hold now and then a gem or some gold, more as the player rises.'},
+    {'key': 'moonsugar', 'kinds': ['ingredients'], 'icon': '🍬', 'name': 'Moon sugar', 'line': 'Moon sugar\'s effects as the lore has them: swift and sharp, then the mind clouds.'},
+    {'key': 'truffle', 'kinds': ['ingredients'], 'icon': '🍄', 'name': 'Ash truffle', 'line': 'A new ingredient: a truffle of the ash lands, warding off fire.'},
+    {'key': 'striders', 'kinds': ['looks'], 'icon': '🦗', 'name': 'Silt striders', 'line': 'A line while the player looks up at a silt strider.'},
+    {'key': 'tombs', 'kinds': ['looks'], 'icon': '🪦', 'name': 'Skaal tomb doors', 'line': 'Old runes read on the barrow doors of Solstheim.'},
+    {'key': 'cursed', 'kinds': ['traps'], 'icon': '⚠', 'name': 'Cursed chest', 'line': 'A chest that strikes whoever opens it.'},
+    {'key': 'warded', 'kinds': ['traps'], 'icon': '⚡', 'name': 'Warded door', 'line': 'A door with a ward that shocks whoever opens it, once.'},
+    {'key': 'burning', 'kinds': ['happens'], 'icon': '🔥', 'name': 'A house that burns', 'line': 'When a quest reaches a stage, buildings catch fire, burn for a while and are gone.',
+     'next': 'Pick the quest and stage, select the buildings on the World map and press "Those selected", then Make.',
+     'form': {'name': 'A house that burns', 'when': 'stage', 'quest': '', 'stage': 10, 'ids': [], 'chance': 100, 'miss': '', 'by': None,
+              'then': [{'do': 'burn', 'refs': [], 'buildings': [], 'fierce': 2, 'minutes': 10, 'after': 'gone', 'wait': 30},
+                       {'do': 'say', 'text': 'Smoke rises over the rooftops.'}]}},
+    {'key': 'news', 'kinds': ['happens'], 'icon': '📜', 'name': 'Word gets round', 'line': 'When a quest reaches a stage, a line and a reward from those who heard.',
+     'next': 'Pick the quest and the stage it waits for, then Make.',
+     'form': {'name': 'Word gets round', 'when': 'stage', 'quest': '', 'stage': 100, 'ids': [], 'chance': 100, 'miss': '', 'by': None,
+              'then': [{'do': 'say', 'text': 'Word of what you did has spread.'}, {'do': 'give', 'id': 'Gold_001', 'count': 100}]}},
 ]
 
 # What each example is tried with (Create > New with OpenMW 0.52 > ▶ Try it): a test setup of its own, switched on, and
@@ -299,8 +320,93 @@ def foraging(db):
     return {'open': ('happens', 'Forage'), 'made': 'the Foraging skill and "Forage": pick from a plant (%d kinds), once a day each' % len(plants)}
 
 
+def sanity(db):
+    if _have(db, 'attributes', 'Sanity'):
+        raise EditError('Your mod has a Sanity attribute already.')
+    races = [r['id'] for r in myrecords._named(db, 'RACE')][:40]
+    at = _save(db, 'attributes', {'name': 'Sanity', 'description': 'A sound mind. Forbidden words wear it down for a while.',
+                                   'links': [{'how': 'race', 'id': r, 'male': 45, 'female': 45} for r in races]})
+    books = _ids(db, ('BOOK',), lambda i, n: bool(DAEDRIC.search(i + ' ' + n)))
+    if books:
+        _save(db, 'happens', {'name': 'Read forbidden words', 'when': 'read', 'ids': books, 'daily': True, 'chance': 100,
+                              'then': [{'do': 'bless', 'kind': 'attribute', 'stat': at['id'], 'amount': -5, 'hours': 48},
+                                       {'do': 'say', 'text': 'The words crawl in your mind.'}]})
+    return {'open': ('attributes', at['id']), 'made': 'Sanity, worn down for two days by %d Daedric books' % len(books)}
+
+
+def beasts(db):
+    adds = [{'id': c, 'level': lv} for c, lv in (('kagouti', 3), ('alit', 2)) if _has(db, 'CREA', c)]
+    if not _has(db, 'LEVC', 'ex_grazelands_lev+0') or not adds:
+        raise EditError('The Grazelands\' creature list (ex_grazelands_lev+0) or its beasts are not in your load order.')
+    _save(db, 'lists', {'id': 'ex_grazelands_lev+0', 'add': adds})
+    return {'open': ('lists', 'ex_grazelands_lev+0'), 'made': 'kagouti and alit among the creatures of the Grazelands'}
+
+
+def potions(db):
+    adds = [{'id': p, 'level': lv} for p, lv in (('p_restore_health_s', 6), ('p_restore_magicka_s', 6), ('p_restore_health_q', 12),
+                                                  ('p_restore_magicka_q', 12)) if _has(db, 'ALCH', p)]
+    if not _has(db, 'LEVI', 'random_pos') or not adds:
+        raise EditError('The game\'s random potions list (random_pos) is not in your load order.')
+    _save(db, 'lists', {'id': 'random_pos', 'add': adds})
+    return {'open': ('lists', 'random_pos'), 'made': '%d restoring potions among the random potions, from level 6' % len(adds)}
+
+
+def urns(db):
+    conts = [c for c in ('urn_01', 'urn_02', 'urn_03', 'urn_04', 'urn_05', 'urn_ash00', 'bm_urn_01') if _has(db, 'CONT', c)]
+    if not conts:
+        raise EditError('No urns were found in your load order.')
+    r = _save(db, 'loot', {'name': 'Urns of the dead', 'what': ['misc', 'ingredient'], 'words': ['gold_', 'pearl', 'diamond', 'emerald', 'ruby', 'sapphire'],
+                           'count': 1, 'chance': 40, 'perlevel': 60, 'containers': conts})
+    return {'open': ('loot', r['id']), 'made': 'a gem or some gold now and then in %d kinds of urn' % len(conts)}
+
+
+def moonsugar(db):
+    if not _has(db, 'INGR', 'ingred_moon_sugar_01'):
+        raise EditError('The game\'s moon sugar is not in your load order.')
+    _save(db, 'ingredients', {'id': 'ingred_moon_sugar_01', 'effects': [
+        {'id': 'fortifyattribute', 'attribute': 'speed'}, {'id': 'fortifyattribute', 'attribute': 'agility'},
+        {'id': 'dispel'}, {'id': 'damageattribute', 'attribute': 'intelligence'}]})
+    return {'open': ('ingredients', 'ingred_moon_sugar_01'), 'made': 'moon sugar\'s effects: Fortify Speed and Agility, Dispel, Damage Intelligence'}
+
+
+def truffle(db):
+    if db.resolve_id('ingred_russula_01') is None:
+        raise EditError('The game\'s russula is not in your load order.')
+    r = myrecords.save(db, 'ingredients', {'new': True, 'name': 'Ash Truffle', 'look': 'ingred_russula_01', 'weight': 0.2, 'value': 12,
+                                            'effects': [{'id': 'resistfire'}, {'id': 'restorefatigue'}, {'id': 'nighteye'}, {'id': 'burden'}]})['saved']
+    return {'open': ('ingredients', r['id']), 'made': 'the Ash Truffle (%s): place it, sell it or give it from a loot rule' % r['id']}
+
+
+def striders(db):
+    if not _has(db, 'CREA', 'a_siltstrider') and db.resolve_id('a_siltstrider') is None:
+        raise EditError('The game\'s silt strider is not in your load order.')
+    r = _save(db, 'looks', {'object': 'a_siltstrider', 'text': 'The great beast shifts its weight; its shell creaks like a ship\'s hull.'})
+    return {'open': ('looks', r['id']), 'made': 'a line on the silt striders'}
+
+
+def tombs(db):
+    doors = [d for d in ('Ex_BM_tomb_door_01', 'Ex_BM_tomb_door_02', 'Ex_BM_tomb_door_03') if _has(db, 'DOOR', d)]
+    if not doors:
+        raise EditError('Solstheim\'s tomb doors (Bloodmoon) are not in your load order.')
+    first = None
+    for d in doors:
+        r = _save(db, 'looks', {'object': d, 'name': 'Skaal runes ' + d[-2:], 'text': 'Old runes: here the honoured dead of the Skaal sleep. Wake them not.'})
+        first = first or r
+    return {'open': ('looks', first['id']), 'made': 'runes read on %d kinds of barrow door' % len(doors)}
+
+
+def warded(db):
+    did = _copy(db, 'in_hlaalu_door', 'ws_warded_door', 'Warded Door')
+    spell = next((s for s in ('shockball', 'lightning bolt', 'fireball') if db.resolve_id(s) is not None), None)
+    if not spell:
+        raise EditError('No spell for the ward was found (shockball).')
+    t = _save(db, 'traps', {'name': 'Warded door', 'objects': [did], 'spell': spell, 'once': True, 'text': 'A ward crackles across the door!'})
+    return {'open': ('traps', t['id']), 'made': 'a Warded Door (%s) that casts %s on whoever opens it, once: place it from search' % (did, spell)}
+
+
 MAKERS = {'fishing': fishing, 'piety': piety, 'aurora': aurora, 'arcane': arcane, 'mist': mist, 'cursed': cursed, 'treasure': treasure,
-          'performance': performance, 'foraging': foraging}
+          'performance': performance, 'foraging': foraging, 'sanity': sanity, 'beasts': beasts, 'potions': potions, 'urns': urns,
+          'moonsugar': moonsugar, 'truffle': truffle, 'striders': striders, 'tombs': tombs, 'warded': warded}
 
 
 def make(db, key):

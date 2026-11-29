@@ -483,8 +483,9 @@ def _clean_trap(db, e):
             'spell': db.recs[ri][1], 'once': e.get('once') is not False, 'text': _txt(e.get('text'), 200)}
 
 
-HAPPEN_WHEN = ('use', 'activate', 'read')
-HAPPEN_DO = ('raise', 'give', 'bless', 'patron', 'cast', 'say')
+HAPPEN_WHEN = ('use', 'activate', 'read', 'stage')
+HAPPEN_DO = ('raise', 'give', 'bless', 'patron', 'cast', 'say', 'burn')
+HAPPEN_AFTER = ('gone', 'out', 'on')        # (a fire, once it has burnt a while: the buildings gone, the fire out, or burning on)
 
 
 def _stat(db, data, kind, sid):
@@ -515,9 +516,15 @@ def _clean_happen(db, e):
         raise EditError('Give it a name.')
     when = (e.get('when') or 'use').lower()
     if when not in HAPPEN_WHEN:
-        raise EditError('It happens when the player uses, activates or reads something.')
-    objs = []
-    for i in _ids(e.get('ids'), 600):              # (every plant of the game and Tamriel Data, for Foraging)
+        raise EditError('It happens when the player uses, activates or reads something, or a quest reaches a stage.')
+    objs, quest = [], None
+    if when == 'stage':
+        # (a quest reaching a stage: once, whenever the player is, the game's own journal index)
+        qs = [v for v in db.by_key.get(('DIAL', _txt(e.get('quest'), 64).lower()), []) if v not in db.dead]
+        if not qs:
+            raise EditError('No quest called "%s".' % (e.get('quest') or ''))
+        quest = db.recs[qs[-1]][1]
+    for i in (_ids(e.get('ids'), 600) if when != 'stage' else ()):        # (every plant of the game and Tamriel Data, for Foraging)
         ri = db.resolve_id(i)
         if ri is None:
             raise EditError('There is nothing called %s.' % i)
@@ -527,11 +534,13 @@ def _clean_happen(db, e):
         if when == 'use' and t in ('NPC_', 'CREA', 'ACTI', 'DOOR', 'CONT', 'STAT', 'SPEL', 'CELL', 'LAND'):
             raise EditError('%s is not an item the player uses.' % i)
         objs.append(db.recs[ri][1])
-    if not objs:
+    if not objs and when != 'stage':
         raise EditError('Say what sets it off.')
     out = {'id': _id(name, e.get('id')), 'name': name, 'when': when, 'ids': objs, 'water': bool(e.get('water')),
            'daily': bool(e.get('daily')), 'once': bool(e.get('once')), 'chance': _num(e.get('chance'), 'The chance', 0, 100, 100),
            'miss': _txt(e.get('miss'), 200), 'by': None, 'then': []}
+    if when == 'stage':
+        out.update(quest=quest, stage=int(_num(e.get('stage'), 'The stage', 0, 10000, 10)), once=True, daily=False, water=False)
     by = e.get('by') or {}
     if by.get('stat'):
         kind = 'attribute' if by.get('kind') == 'attribute' else 'skill'
@@ -577,6 +586,17 @@ def _clean_happen(db, e):
             a['text'] = _txt(t.get('text'), 200)
             if not a['text']:
                 continue
+        elif do == 'burn':
+            # buildings set alight, the fire growing over game minutes until they are engulfed (burning.py)
+            import burning
+            refs = [{'cell': str(r.get('cell') or ''), 'ref': str(r.get('ref') or '')} for r in (t.get('refs') or []) if isinstance(r, dict)][:40]
+            if not refs:
+                raise EditError('Pick the buildings that burn: select them on the map, then "Those selected".')
+            fierce = int(_num(t.get('fierce'), 'How fierce', 1, 3, 2))
+            minutes = _num(t.get('minutes'), 'How long until it is engulfed', 0.5, 1440, 10)
+            plan = burning.plan(db, refs, fierce, minutes, seed=len(out['then']) + sum(map(ord, name)))
+            a.update(refs=refs, fierce=fierce, minutes=minutes, after=t.get('after') if t.get('after') in HAPPEN_AFTER else 'gone',
+                     wait=_num(t.get('wait'), 'How long it burns on', 0, 10080, 30), buildings=plan['buildings'], spots=plan['spots'])
         out['then'].append(a)
     if not out['then']:
         raise EditError('Say what happens.')
@@ -877,7 +897,8 @@ def _write(db, data):
     # when this, then that: the world's half hears uses and activations, the player's does the rest (and reading)
     hp = data.get('happens') or []
     slug = db.project.lua_slug()
-    ev = {'event': 'WS_Happen_%s' % slug, 'give': 'WS_HappenGive_%s' % slug}
+    import burning
+    ev = {'event': 'WS_Happen_%s' % slug, 'give': 'WS_HappenGive_%s' % slug, 'fire': burning.FIRE, 'smoke': burning.SMOKE}
     _put(db, HAPPEN, 'GLOBAL', HAPPEN_LUA % dict(ev, data=_lua(hp)) if hp else None)
     _put(db, HAPPEN_PLAYER, 'PLAYER', HAPPEN_PLAYER_LUA % dict(ev, data=_lua(hp)) if hp else None)
 
@@ -1479,6 +1500,7 @@ HAPPEN_LUA = '''-- Made by Morrowind Workshop: when this, then that (Create > Wh
 local core = require('openmw.core')
 local world = require('openmw.world')
 local types = require('openmw.types')
+local util = require('openmw.util')
 local I = require('openmw.interfaces')
 
 local data = %(data)s
@@ -1537,12 +1559,68 @@ local function cast(id, target)
   pcall(function() types.Actor.activeSpells(target):add({ id = id, effects = idx, caster = target }) end)
 end
 
+-- buildings set alight: the game's own fires and smoke made as each one's game minute comes, spreading until the
+-- buildings are engulfed; then put out, the buildings gone too if they burn down. Going on wherever the player is.
+local burns = {}           -- 'when... then... id:n' -> { t0 = game minute it caught, lit = { [spot] = the fire }, over }
+local function burnOf(key)
+  local hid, n = key:match('^(.*):(%%d+)$')
+  for _, h in ipairs(data) do
+    if h.id == hid then return h['then'][tonumber(n)] end
+  end
+end
+local function cellOf(b)
+  if b.cell and b.cell ~= '' then return world.getCellByName(b.cell) end
+  return world.getExteriorCell(math.floor(b.x / 8192), math.floor(b.y / 8192))
+end
+local function light(a, s)
+  local o = world.createObject(s[1] == 's' and '%(smoke)s' or '%(fire)s', 1)
+  o:teleport(a.buildings[1].cell or '', util.vector3(s[2], s[3], s[4]))
+  if s[5] and s[5] ~= 1 then o:setScale(s[5]) end
+  return o
+end
+local function hide(b)
+  for _, o in ipairs(cellOf(b):getAll()) do
+    if o.recordId == b.id:lower() and math.abs(o.position.x - b.x) < 2 and math.abs(o.position.y - b.y) < 2 then o.enabled = false end
+  end
+end
+local tick = 0
+local function burnOn(dt)
+  tick = tick + dt
+  if tick < 0.5 then return end
+  tick = 0
+  local now = core.getGameTime() / 60
+  for key, st in pairs(burns) do
+    local a = burnOf(key)
+    if a and not st.over then
+      local el = now - st.t0
+      for i, s in ipairs(a.spots) do
+        if s[6] > el then break end
+        if st.lit[i] == nil then
+          local ok, o = pcall(light, a, s)
+          st.lit[i] = ok and o or false
+        end
+      end
+      if a.after ~= 'on' and el >= a.minutes + a.wait then
+        for _, o in pairs(st.lit) do if o then pcall(function() o:remove() end) end end
+        if a.after == 'gone' then for _, b in ipairs(a.buildings) do pcall(hide, b) end end
+        st.over, st.lit = true, {}
+      end
+    end
+  end
+end
+
 return {
+  engineHandlers = {
+    onUpdate = burnOn,
+    onSave = function() return { burns = burns } end,
+    onLoad = function(d) burns = (d and d.burns) or {} end,
+  },
   eventHandlers = {
     ['%(give)s'] = function(e)
       if not (e and e.player) then return end
       if e.id then pcall(function() world.createObject(e.id, e.count or 1):moveInto(types.Actor.inventory(e.player)) end) end
       if e.spell then cast(e.spell, e.player) end
+      if e.burn and not burns[e.burn] then burns[e.burn] = { t0 = core.getGameTime() / 60, lit = {} } end
     end,
   },
 }
@@ -1622,9 +1700,11 @@ local function happen(i, rid, key, held)
   local c = h.chance or 100
   if h.by then c = c + value(h.by.kind, h.by.stat) * (h.by.per or 0) end
   if math.random() * 100 >= c then say(h.miss); return end
-  for _, a in ipairs(h['then']) do
+  for n, a in ipairs(h['then']) do
     local d = a['do']
-    if d == 'give' or d == 'cast' then
+    if d == 'burn' then
+      core.sendGlobalEvent('%(give)s', { player = self.object, burn = h.id .. ':' .. n })
+    elseif d == 'give' or d == 'cast' then
       local id = a.id
       if id == '*' then id = held end
       if id or a.spell then core.sendGlobalEvent('%(give)s', { player = self.object, id = id, count = a.count, spell = a.spell }) end
@@ -1644,12 +1724,23 @@ local function happen(i, rid, key, held)
   end
 end
 
+-- a quest at its stage (or past it: a game loaded later), once
+local function stages()
+  for i, h in ipairs(data) do
+    if h.when == 'stage' and not last[h.id .. ':stage'] then
+      local ok, q = pcall(function() return types.Player.quests(self)[h.quest:lower()] end)
+      if ok and q and (q.stage or 0) >= h.stage then happen(i, '', 'stage') end
+    end
+  end
+end
+
 -- blessings wear off
 local wait = 0
 local function onUpdate(dt)
   wait = wait + dt
   if wait < 2 then return end
   wait = 0
+  stages()
   local now, keep = core.getGameTime(), {}
   for _, b in ipairs(blessings) do
     if now >= b.untilT then add(b.kind, b.stat, -b.n) else keep[#keep + 1] = b end

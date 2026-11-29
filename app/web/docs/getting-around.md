@@ -15,7 +15,10 @@ your own.
 - Opening another mod, joining someone's, or closing the Workshop with changes unsaved asks first: **Save**,
   **Don't save** or **Cancel**.
 - If the Workshop stops with changes unsaved anyway (a crash, or an update), they aren't lost: a recovery copy is
-  kept beside the mod, never in it. Next time it asks: **Get them back** or **Throw them away**.
+  kept beside the mod, never in it. Next time **Home** lists it, for whichever mod it belongs to: **Get it back** opens
+  that mod and puts the work in; **Throw it away** lets it go. Until you answer, nothing you do writes over it, a Save
+  included. If the copy itself was lost, the big changes (land, towns, groups) are found in the mod's history and
+  offered the same way; small ones can't be.
 - **Undo** (Ctrl+Z) takes back the last change, **Redo** (Ctrl+Y) puts it back. Most tools make one change at a
   time, so one Undo takes back a whole furnished room or a shaped valley.
 - The Workshop also keeps **backups** of your mod while you work (Settings → Backups) and can restore any of

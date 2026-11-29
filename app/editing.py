@@ -1,6 +1,7 @@
 """All the ways a project can change: field edits, templates, reverts and
 placing/moving/removing objects in cells. In the server a change is held in memory (with a recovery copy beside the
 mod) until the user's Save writes it into the mod: project.HOLD, save() below."""
+import json
 import os
 import re
 import struct
@@ -554,6 +555,54 @@ def throw_away(db):
         project.SOON.discard(p)
         p.unsaved_since = None
         p.drop_recovery()
+        p.prune_history(keep_session=False)          # (their big changes' files too: not offered back as lost)
+
+
+def _apply_diff(p, d):
+    """Put in the "after" side of a change (a change a session made and never saved, from its history file)."""
+    for k, (_b, a) in d.get('r', {}).items():
+        if a is None:
+            p.records.pop(k, None)
+        else:
+            p.records[k] = a
+    for ck, cd in d.get('c', {}).items():
+        c = p.cells.get(ck)
+        if c is None:
+            c = p.cells[ck] = {'flags': cd['meta']['flags'], 'header': cd['meta']['header'], 'refs': {}}
+            for k in ('plan', 'props'):
+                if k in cd['meta']:
+                    c[k] = cd['meta'][k]
+        for rk, (_b, a) in cd.get('refs', {}).items():
+            if a is None:
+                c['refs'].pop(rk, None)
+            else:
+                c['refs'][rk] = a
+        if not c['refs'] and not c.get('props'):
+            p.cells.pop(ck, None)
+
+
+def rebuild_from_history(db):
+    """The big changes a session made and never saved (a crash with no recovery copy: project._set_aside_history), put
+    back in the order they were made: one change, unsaved, one Undo. What was small never reached the history folder."""
+    _require_project(db)
+    p = db.project
+    files = p.never_saved()
+    if not files:
+        raise EditError('There are no changes left from an earlier session to get back.')
+    n, times = 0, []
+    for f in files:
+        try:
+            with open(f, encoding='utf-8') as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        _apply_diff(p, d)
+        n += 1
+        times.append(os.path.getmtime(f))
+    t0, t1 = (time.strftime('%H:%M', time.localtime(x)) for x in (min(times), max(times))) if times else ('', '')
+    e = commit(db, 'Got back %d big change%s never saved (%s to %s)' % (n, '' if n == 1 else 's', t0, t1))
+    p.drop_never_saved()
+    return {'ok': True, 'n': n, 'text': e['text'] if e else ''}
 
 
 PLAY_DIR = os.path.join(project.APP_DIR, 'cache', 'play')

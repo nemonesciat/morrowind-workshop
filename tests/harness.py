@@ -57,6 +57,17 @@ class Server:
                 os.remove(os.path.join(self.home, stale))
             except OSError:
                 pass
+        # (the test mods' unsaved work from earlier runs: kept until answered since 3.1.5, its offer came up over the page
+        # in the middle of a check)
+        projects = os.path.join(self.home, 'projects')
+        for f in (os.listdir(projects) if os.path.isdir(projects) else ()):
+            if '.unsaved' in f:
+                try:
+                    os.remove(os.path.join(projects, f))
+                except OSError:
+                    pass
+        for d in (os.listdir(projects) if os.path.isdir(projects) else ()):
+            shutil.rmtree(os.path.join(projects, d, 'never saved'), ignore_errors=True)
 
     def __enter__(self):
         self._prepare()

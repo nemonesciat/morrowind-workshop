@@ -343,6 +343,13 @@ def peek(d, k, default=None):
 ACTIVE = [None]        # (the project open now, for editing.operation's settle)
 
 
+RECOVERY_MINE = set()       # the recovery copies this run has written: any other beside a mod is an earlier session's
+
+
+def _norm(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
 class Project:
     # (the mod's places and records are Tracked whatever is put there: a state read back, another's state taken over)
     @property
@@ -422,6 +429,10 @@ class Project:
             os.replace(path + '.tmp', path)
         self.unsaved_since = None               # (when the first change not yet saved was made: HOLD)
         self._take(d)
+        try:
+            self._set_aside_history()
+        except Exception as e:
+            print('history not looked at:', e)
         self.undo_stack = []
         self.last_state = self.snapshot()
         self.settle()                           # (just opened: nothing holds a place yet)
@@ -478,43 +489,155 @@ class Project:
         self.files_of = d.get('files_of')
 
     # ----- unsaved changes and their recovery copy (HOLD) -----
+    # A copy an earlier session left (the computer crashed, the Workshop was closed with no answer) is never written
+    # over nor removed by this one: set aside as <mod>.unsaved-<time> when this run first keeps a copy of its own, and
+    # gone only by "Get it back" or "Throw it away". A tester lost an hour's work, 2026-11-29: the new session's copy,
+    # or its Save, took the place of the old one before it was got back.
     def recovery_path(self):
+        """This run's recovery copy (an earlier session's may lie there too, until this run writes one)."""
         return os.path.splitext(self.path)[0] + '.unsaved'
 
     def mark_unsaved(self):
         if not self.unsaved_since:
             self.unsaved_since = time.time()
 
-    def recovery_info(self):
-        """{'time': when the copy was last written, 'since': its first unsaved change} of a recovery copy left by a
-        Workshop that closed with changes unsaved, or None."""
+    def earlier_copies(self):
+        """Recovery copies earlier sessions left, newest first: <mod>.unsaved when this run didn't write it, and those
+        set aside as <mod>.unsaved-<time>."""
+        base = os.path.splitext(self.path)[0]
+        folder, stem = os.path.split(base)
+        out = []
+        cur = self.recovery_path()
+        if os.path.exists(cur) and _norm(cur) not in RECOVERY_MINE:
+            out.append(cur)
         try:
-            with open(self.recovery_path(), encoding='utf-8') as f:
-                head = f.read(400)
-            m = re.search(r'"unsaved_since": ([0-9.]+)', head)
-            return {'time': os.path.getmtime(self.recovery_path()), 'since': float(m.group(1)) if m else None}
+            out += [os.path.join(folder, f) for f in os.listdir(folder or '.')
+                    if f.startswith(stem + '.unsaved-') and not f.endswith('.tmp')]
         except OSError:
-            return None
+            pass
+        return sorted(out, key=lambda q: -os.path.getmtime(q))
+
+    def recovery_info(self):
+        """{'time': when the copy was last written, 'since': its first unsaved change, 'path', 'more': older copies} of
+        the newest copy an earlier session left, or None."""
+        copies = self.earlier_copies()
+        for n, path in enumerate(copies):
+            try:
+                with open(path, encoding='utf-8') as f:
+                    head = f.read(400)
+                m = re.search(r'"unsaved_since": ([0-9.]+)', head)
+                return {'time': os.path.getmtime(path), 'since': float(m.group(1)) if m else None, 'path': path,
+                        'more': len(copies) - n - 1}
+            except OSError:
+                continue
+        return None
 
     def write_recovery(self, texts=None, rtexts=None):
-        """The mod as it is now, unsaved changes and all, into the recovery copy (not the mod)."""
+        """The mod as it is now, unsaved changes and all, into this run's recovery copy (not the mod)."""
+        cur = self.recovery_path()
+        if os.path.exists(cur) and _norm(cur) not in RECOVERY_MINE:
+            # (an earlier session's copy: set aside, never written over)
+            os.replace(cur, os.path.splitext(self.path)[0] + '.unsaved-%d' % int(os.path.getmtime(cur)))
         text = self._text(texts, rtexts, prune=False, extra={'unsaved_since': self.unsaved_since or time.time(),
                                                                'recovery_of': os.path.basename(self.path)})
-        tmp = self.recovery_path() + '.tmp'
+        tmp = cur + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
             f.write(text)
-        os.replace(tmp, self.recovery_path())
+        os.replace(tmp, cur)
+        RECOVERY_MINE.add(_norm(cur))
 
     def read_recovery(self):
-        with open(self.recovery_path(), encoding='utf-8') as f:
-            return json.load(f)
+        """The newest earlier session's copy, with the path it came from ('_from')."""
+        info = self.recovery_info()
+        if not info:
+            raise OSError('no recovery copy')
+        with open(info['path'], encoding='utf-8') as f:
+            d = json.load(f)
+        d['_from'] = info['path']
+        return d
 
     def drop_recovery(self):
-        for p in (self.recovery_path(), self.recovery_path() + '.tmp'):
+        """This run's own copy, its changes now saved or thrown away; an earlier session's is left for its answer."""
+        cur = self.recovery_path()
+        for q in (cur, cur + '.tmp'):
+            if q == cur and _norm(cur) not in RECOVERY_MINE:
+                continue
             try:
-                os.remove(p)
+                os.remove(q)
             except OSError:
                 pass
+        RECOVERY_MINE.discard(_norm(cur))
+
+    def drop_earlier(self, path=None, keep_session=True):
+        """An earlier session's copy thrown away (path), or all of them, with the big changes' files no log names any
+        more (keep_session: those this session's own changes name are kept)."""
+        for q in ([path] if path else self.earlier_copies()):
+            for x in (q, q + '.tmp'):
+                try:
+                    os.remove(x)
+                except OSError:
+                    pass
+        self.prune_history(keep_session)
+
+    # big changes a session that never saved left in the history folder (no recovery copy to hold them): set aside
+    # when the mod opens, out of a Save's tidy-up, and offered back (editing.rebuild_from_history)
+    NEVER_SAVED = 'never saved'
+
+    def _set_aside_history(self):
+        if self.earlier_copies():
+            return                               # (a recovery copy holds all of that session)
+        hd = self._history_dir()
+        try:
+            names = os.listdir(hd)
+            t = os.path.getmtime(self.path)
+        except OSError:
+            return
+        named = {e.get('diff_file') for e in self.log}
+        lost = [f for f in names if f.endswith('.json') and f not in named and os.path.getmtime(os.path.join(hd, f)) > t + 1]
+        if not lost:
+            return
+        dst = os.path.join(hd, self.NEVER_SAVED)
+        os.makedirs(dst, exist_ok=True)
+        for f in lost:
+            try:
+                os.replace(os.path.join(hd, f), os.path.join(dst, f))
+            except OSError:
+                pass
+        print('%s: %d big changes never saved, set aside to offer back' % (self.name, len(lost)))
+
+    def never_saved(self):
+        """The set-aside files, oldest first (by the time in their names, then the change's number)."""
+        d = os.path.join(self._history_dir(), self.NEVER_SAVED)
+        try:
+            fs = [f for f in os.listdir(d) if f.endswith('.json')]
+        except OSError:
+            return []
+
+        def order(f):
+            m = re.match(r'(\d+)-(\d+)', f)
+            return (int(m.group(2)), int(m.group(1))) if m else (0, 0)
+        return [os.path.join(d, f) for f in sorted(fs, key=order)]
+
+    def drop_never_saved(self):
+        import shutil
+        shutil.rmtree(os.path.join(self._history_dir(), self.NEVER_SAVED), ignore_errors=True)
+
+    def prune_history(self, keep_session=True):
+        """The history files no log names: the saved mod's (and, keep_session, this session's in memory)."""
+        hd = self._history_dir()
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                saved = json.load(f).get('log') or []
+            names = [f for f in os.listdir(hd) if f.endswith('.json')]
+        except (OSError, ValueError):
+            return
+        named = {e.get('diff_file') for e in saved + (self.log if keep_session else [])}
+        for f in names:
+            if f not in named:
+                try:
+                    os.remove(os.path.join(hd, f))
+                except OSError:
+                    pass
 
     @classmethod
     def create(cls, name, author='', description=''):
@@ -786,7 +909,7 @@ class Project:
                 shared = myeffects.shared_outputs(self.lua, self.lua_slug())
                 if shared:
                     out.update(shared)
-                    lines.append('%s: %s' % (s.get('kind') or 'NPC, CREATURE, PLAYER', myeffects._shared()[0]))
+                    lines += myeffects.shared_lines()
                     continue
             out[path] = myeffects.own_events((s.get('text') or '').lstrip('\ufeff'), self.lua_slug())
             ids = [i.strip().lower() for i in s.get('attach') or [] if i.strip()]
@@ -833,7 +956,7 @@ class Project:
                 f.write(text)
         for rel in self.lua_files:
             # (the shared effects script stays: other mods in the folder may list it)
-            if rel not in outs and not rel.startswith(myeffects.SHARED_DIR + '/effects_actor_'):
+            if rel not in outs and not rel.startswith((myeffects.SHARED_DIR + '/effects_actor_', myeffects.SHARED_DIR + '/effects_watch_')):
                 try:
                     os.remove(os.path.join(data_dir, *rel.split('/')))
                 except OSError:
