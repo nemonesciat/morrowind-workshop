@@ -2,13 +2,25 @@
 // A small map of where you are, as a panel of the World (dock it, tab it or float it like the others): in 3D it
 // follows the camera, an arrow for the way you face; on the flat map it shows where the view is. The land outdoors,
 // the building and the things indoors (your storey only, by the camera's height), drawn from what the map has
-// loaded. Click to go there (in 3D, at the same height over the ground or on the same floor), drag to look round it,
-// wheel to zoom, 📍 to follow again; the line under it names what the pointer is over. (The user, 2026-10-31: "a
+// loaded. Click to go there (in 3D, at the same height over the ground or on the same floor), drag to look round it
+// (or, set to carry, to take the view along), wheel to zoom, 📍 to follow again; the line under it names what the
+// pointer is over. (The user, 2026-10-31: "a
 // dockable minimap that can be used as a reference or even to move around from the map from the 3d view")
-const MM = {zIn: 0.16, zOut: 0.012, follow: true, at: null, cv: null, it: null, last: '', drag: null, hover: '', lock: false};
-// (🔒: a click on the minimap no longer takes you there, so it can be dragged and looked round freely while the view
-// stays put; a tester, 2026-11-29. Kept for next time)
-try { MM.lock = localStorage.getItem('ws-mm-lock') === '1'; } catch (e){}
+const MM = {zIn: 0.16, zOut: 0.012, follow: true, at: null, cv: null, it: null, last: '', drag: null, hover: '', mode: 'go'};
+// What a click and a drag do (testers, 2026-11-29), kept for next time:
+// - go: a click takes you there, a drag looks round the map;
+// - look: a click only centres the map there, the view stays put (3.1.6's 🔒);
+// - carry: a drag takes the view along with the map, facing and tilt kept, the same height over the ground (or the same
+//   floor indoors), the land loading as it goes; a click takes you there.
+const MM_MODES = {
+  go: {icon: '🎯', tip: 'Click: go there. Drag: look round the map. (Click to change)'},
+  look: {icon: '🔒', tip: 'Look only: a click or a drag looks round the map, the view stays put. (Click to change)'},
+  carry: {icon: '✋', tip: 'Carry: drag the map and the view goes with it, facing the same way. Click: go there. (Click to change)'},
+};
+try {
+  const m = localStorage.getItem('ws-mm-mode');
+  MM.mode = MM_MODES[m] ? m : (localStorage.getItem('ws-mm-lock') === '1' ? 'look' : 'go');     // (3.1.6 kept the lock alone)
+} catch (e){}
 
 function mmPanels(){
   PNL.define('world', 'minimap', {title: 'Minimap', icon: '🧭', home: 'float', w: 280, h: 320, cls: 'wside mmpanel',
@@ -19,7 +31,7 @@ function mmRender(it){
   MM.it = it;
   it.el.innerHTML = `<div class="mm"><canvas class="mm-cv"></canvas>
     <div class="mm-bar"><span class="mm-tip" title="What the pointer is over"></span>
-      <button class="btn sm mm-lock" title="Lock: clicks only look round the map, the view stays where it is">🔒</button>
+      <button class="btn sm mm-mode"></button>
       <button class="btn sm mm-follow" title="Follow where you are again">📍</button></div></div>`;
   if (!$('#mm-css')){
     const c = document.createElement('style'); c.id = 'mm-css';
@@ -27,15 +39,21 @@ function mmRender(it){
       .mm-cv{flex:1;width:100%;min-height:60px;border-radius:6px;background:#0e0d0a;cursor:crosshair;display:block}
       .mm-bar{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11.5px;color:var(--muted)}
       .mm-tip{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .mm-follow,.mm-lock{padding:0 6px}.mm-lock:not(.on){opacity:.45}`;
+      .mm-follow,.mm-mode{padding:0 6px}`;
     document.head.appendChild(c);
   }
   MM.cv = it.el.querySelector('.mm-cv');
   it.el.querySelector('.mm-follow').onclick = () => { MM.follow = true; MM.at = null; MM.last = ''; mmDraw(); };
-  const lk = it.el.querySelector('.mm-lock');
-  const lkShow = () => { lk.classList.toggle('on', MM.lock); lk.title = MM.lock ? 'Locked: clicks only look round the map. Click to unlock' : 'Lock: clicks only look round the map, the view stays where it is'; };
-  lk.onclick = () => { MM.lock = !MM.lock; try { localStorage.setItem('ws-mm-lock', MM.lock ? '1' : '0'); } catch (e){} lkShow(); };
-  lkShow();
+  const mb = it.el.querySelector('.mm-mode');
+  const mbShow = () => { const d = MM_MODES[MM.mode]; mb.textContent = d.icon; mb.title = d.tip; mb.dataset.mode = MM.mode; };
+  mb.onclick = () => {
+    const order = Object.keys(MM_MODES);
+    MM.mode = order[(order.indexOf(MM.mode) + 1) % order.length];
+    try { localStorage.setItem('ws-mm-mode', MM.mode); } catch (e){}
+    mbShow();
+    if (typeof toast === 'function') toast(MM_MODES[MM.mode].tip.replace(' (Click to change)', ''));
+  };
+  mbShow();
   mmBind(MM.cv);
   MM.last = '';
   mmDraw();
@@ -138,22 +156,30 @@ function mmWorld(ev){
 function mmBind(cv){
   cv.onmousedown = ev => {
     if (ev.button !== 0) return;
-    MM.drag = {x: ev.clientX, y: ev.clientY, at: mmCentre(), moved: false};
+    const w0 = mmWhere();
+    MM.drag = {x: ev.clientX, y: ev.clientY, at: mmCentre(), moved: false, from: [w0.x, w0.y, w0.z]};
     const up = e2 => {
       document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
       const D = MM.drag; MM.drag = null;
       if (D && !D.moved){
-        if (!MM.lock) mmGo(mmWorld(e2));
-        else { MM.follow = false; MM.at = mmWorld(e2); mmDraw(); }      // (locked: the map centres there, nothing moves)
+        if (MM.mode !== 'look') mmGo(mmWorld(e2));
+        else { MM.follow = false; MM.at = mmWorld(e2); mmDraw(); }      // (look only: the map centres there, nothing moves)
       }
     };
     const mv = e2 => {
       const D = MM.drag; if (!D) return;
       const dx = e2.clientX - D.x, dy = e2.clientY - D.y;
       if (!D.moved && Math.hypot(dx, dy) < 4) return;
-      D.moved = true; MM.follow = false;
+      D.moved = true;
       const z = mmScale();
-      MM.at = [D.at[0] - dx / z, D.at[1] + dy / z];
+      if (MM.mode === 'carry'){
+        // (the view goes with the map: where you stood, less the drag; the map stays centred on you)
+        mmPut([D.from[0] - dx / z, D.from[1] + dy / z], D.from);
+        MM.follow = true; MM.at = null;
+      } else {
+        MM.follow = false;
+        MM.at = [D.at[0] - dx / z, D.at[1] + dy / z];
+      }
       mmDraw();
     };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
@@ -187,23 +213,35 @@ function mmHover([x, y]){
   } else t.textContent = '';
 }
 
-// go there: in 3D the camera moves (the same height over the ground outdoors, the same floor indoors), else the map
-function mmGo([x, y]){
-  const w = mmWhere();
-  if (w.three){
-    let z = w.z;
+// the view to a spot: in 3D the camera moves (the same height over the ground as at `from` outdoors, the same floor
+// indoors; facing and tilt as they are), else the map. Outdoors the cells round it load as the map's would, once a cell.
+function mmPut([x, y], from){
+  if (typeof V3 !== 'undefined' && V3.on && V3.pos){
+    let z = from[2];
     if (W.ext && typeof v3GroundAt === 'function'){
-      const g0 = v3GroundAt(w.x, w.y), g1 = v3GroundAt(x, y);
-      if (g0 != null && g1 != null) z = g1 + Math.max(60, w.z - g0);
+      const g0 = v3GroundAt(from[0], from[1]), g1 = v3GroundAt(x, y);
+      if (g0 != null && g1 != null) z = g1 + Math.max(60, from[2] - g0);
     }
     V3.pos.set(x - V3.origin[0], y - V3.origin[1], z - V3.origin[2]);
     if (typeof v3Refresh === 'function') v3Refresh();
-    // (outdoors the cells round the new spot load as the map's would)
-    if (W.ext && typeof loadAround === 'function') loadAround(Math.floor(x / CELL), Math.floor(y / CELL));
   } else {
     W.cam.x = x; W.cam.y = y; drawMap();
-    if (W.ext && typeof recentre === 'function') recentre();
   }
+  if (W.ext){
+    const cell = Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
+    if (cell !== MM.cell){
+      MM.cell = cell;
+      if (V3.on && typeof loadAround === 'function') loadAround(Math.floor(x / CELL), Math.floor(y / CELL));
+      else if (typeof recentre === 'function') recentre();
+    }
+  }
+}
+
+// go there (a click)
+function mmGo([x, y]){
+  const w = mmWhere();
+  MM.cell = null;
+  mmPut([x, y], [w.x, w.y, w.z]);
   MM.follow = true; MM.at = null; MM.last = '';
   mmDraw();
 }

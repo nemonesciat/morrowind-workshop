@@ -96,7 +96,7 @@ def judge_load_order(r):
 
 def judge_navigation(r):
     if not isinstance(r, dict): return ['no result: %r' % (r,)]
-    bad = [k for k in ('arrived', 'compass', 'eastTurn', 'facesNorth', 'compassInView', 'lockButton', 'locked', 'lockedStays', 'unlocked', 'unlockedGoes') if not r.get(k)]
+    bad = [k for k in ('arrived', 'compass', 'eastTurn', 'facesNorth', 'compassInView', 'lockButton', 'locked', 'lockedStays', 'unlocked', 'unlockedGoes', 'carryMode', 'carryMoved', 'carryFacing', 'carryHeight', 'carryFollows', 'carryGap') if not r.get(k)]
     if r.get('offCount'): bad.append('3D frames drawn away from the cell picked: %r' % r.get('offCell'))
     return bad + ['page error: ' + e for e in r.get('errors', [])]
 

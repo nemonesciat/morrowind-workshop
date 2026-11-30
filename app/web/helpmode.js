@@ -309,7 +309,7 @@ HM_CARDS.push(
   ['#lr-export', {t: 'Save mine as a file', c: 'Button', b: 'Your rules as an mlox rules file, to give someone. They add it with *Add a rules file*, and their Sort follows it.'}],
   ['[data-lotab]', {t: 'Plugins or data folders', c: 'Choice', b: '*Plugins*: the content= lines, which records win. *Data folders*: the data= lines, which meshes and textures win. ⚠ when a patch folder is above the mod it patches.'}],
   ['#v3compass', {t: 'Compass', c: '3D view', b: 'North, east, south and west as you look. The mark at the top is the way you face. Click it to face north.'}],
-  ['.mm-lock', {t: 'Lock the minimap', c: 'Button', b: 'Locked, a click only centres the minimap there: the view stays where it is. Unlocked, a click takes you there. Dragging always just looks round.'}],
+  ['.mm-mode', {t: 'Click and drag', c: 'Button', b: 'What the minimap does. 🎯 *Go*: a click takes you there, a drag looks round. 🔒 *Look*: the view stays put. ✋ *Carry*: drag the map and the view goes with it, facing the same way, the same height over the ground. Click to change.'}],
   ['.mm-follow', {t: 'Follow', c: 'Button', b: 'Centres the minimap on where you are again, and keeps it there as you move.'}],
   ['#lo-paste', {t: 'Check a pasted list', c: 'Button', b: 'Someone else\'s openmw.cfg lines, pasted: masters out of order, names twice, patch folders above their mod, and a corrected list to send back. Nothing of yours changes.'}],
   ['#lp-text', {t: 'Their list', c: 'Field', b: 'Paste content= and data= lines, or plugin names one a line. Bullets and numbers from a chat are fine.'}],
