@@ -1375,6 +1375,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(link.status())
             elif u.path == '/api/loadorder':
                 self._json(loadorder.read(db))
+            elif u.path == '/api/worldtest':
+                # the old editor's World Testing (worldtest.py): your mod at once, the whole load order in the background
+                import worldtest
+                self._json(worldtest.status(db, q.get('scope', 'all'), again=bool(q.get('again'))))
+            elif u.path == '/api/findtext':
+                # words anywhere in dialogue, results, scripts and books (textfind.py)
+                import textfind
+                self._json(textfind.find(db, q.get('q', ''), case=bool(q.get('case'))))
+            elif u.path == '/api/assets/files':
+                # the game's own meshes or icons, for the model and icon pickers
+                import textfind
+                self._json(textfind.asset_files(db, q.get('prefix', 'meshes/'), q.get('q', ''), min(int(q.get('limit', 300)), 1000)))
+            elif u.path == '/api/loadorder/missing':
+                # files the loaded plugins and their meshes name that no data folder or archive has (missingfiles.py):
+                # worked out in the background, the page asks again until it's done
+                import missingfiles
+                self._json(missingfiles.status(db, again=bool(q.get('again'))))
             elif u.path == '/api/datafolders':
                 # the data= folders in order, which folder's files win, and patches above their mod (datafolders.py)
                 import datafolders
@@ -2355,6 +2372,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(grass.clear(db, body.get('cells') or []))
                 if u.path == '/api/grass/enable':
                     return self._json(groundcover_enable())
+            if u.path == '/api/item/toench':
+                # a spell copied to a new enchantment (cast when used, on strike, once, or constant), as the old editor did
+                import items_ed
+                return self._json(items_ed.spell_to_ench(db, body.get('id') or '', int(body.get('type', 2))))
+            if u.path in ('/api/textio/export', '/api/textio/import'):
+                # records as tab-separated text and back (textio.py); the import is one Undo, or a dry run first
+                import textio
+                if u.path == '/api/textio/export':
+                    return self._json(textio.export(db, body.get('tag') or '', bool(body.get('mine'))))
+                return self._json(textio.import_text(db, body.get('tag') or '', body.get('text') or '', bool(body.get('dry'))))
             if u.path == '/api/item/save':
                 import items_ed
                 return self._json(items_ed.save(db, body.get('id'), body.get('data') or {}))
@@ -2644,6 +2671,13 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == '/api/myrecords/delete':
                     import myrecords
                     return self._json(myrecords.delete(db, body.get('kind') or '', body.get('id') or ''))
+                if u.path == '/api/record/flags':
+                    # References Persist and Blocked, as ticks
+                    return self._json({'i': editing.set_flags(db, int(body['i']), body.get('persistent'), body.get('blocked'))})
+                if u.path == '/api/ref/props/many':
+                    # ownership and/or lock given to every selected object (Apply to Selection), one Undo
+                    import refprops
+                    return self._json(refprops.save_many(db, body.get('refs') or [], body.get('data') or {}, body.get('parts') or []))
                 if u.path == '/api/ref/props':
                     import refprops
                     r = refprops.save(db, body['cell'], body['ref'], body.get('data') or {})
@@ -2974,7 +3008,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(items.create_spell(db, body))
                 if u.path == '/api/paths':
                     # (redrawn by Project Tamriel's rules: room pieces by their tiles, anything else from its floors)
-                    r = pathgrid.redraw(db, body['cell'])
+                    r = pathgrid.redraw(db, body['cell'], spacing=body.get('spacing') or 'usual')
                     m = mapdata.cellmap(db, body['cell'])
                     m['made'] = r
                     return self._json(m)
@@ -3323,6 +3357,16 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == '/api/dlg/line/save':
                     inam = dialogue.save_line(db, body['topic'], body['line'], body.get('where'))
                     return self._json({'inam': inam, 'topic': dialogue.topic(db, body['topic'])})
+                if u.path == '/api/dlg/result/check':
+                    # a line's result script checked as the old editor did before saving it (mwscript.check_result)
+                    return self._json(mwscript.check_result(db, body.get('text') or '', body.get('actor') or ''))
+                if u.path == '/api/dlg/sharedby':
+                    # who can say a line at all, by its speaker tests
+                    return self._json(dialogue.shared_by(db, body.get('line') or {}))
+                if u.path == '/api/dlg/topic/bulk':
+                    # all of a topic's lines at once: my lines taken out, or every line deleted in my mod (one Undo)
+                    n = dialogue.topic_bulk(db, body['topic'], body.get('action') or '')
+                    return self._json({'n': n, 'topic': dialogue.topic(db, body['topic'])})
                 if u.path == '/api/dlg/line/delete':
                     dialogue.delete_line(db, body['topic'], body['inam'])
                     return self._json({'topic': dialogue.topic(db, body['topic'])})

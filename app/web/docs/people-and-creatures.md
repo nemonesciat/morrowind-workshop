@@ -39,6 +39,10 @@ value and gold.
 
 On the World map, select a person and press **👤 Edit character** (or **💬 Dialogue**) in the Selected panel.
 
+**Corpses persist** keeps a body where it falls, and lets a script name the person by ID. In **What they do**, a walk
+or follow activity has **📍 From the map** (what's selected on the World map, or the middle of its view) and
+**👁 View location**.
+
 ## Populate a place
 
 Right-click inside a place → **👥 Populate this place…**: the Workshop proposes a cast, the people who'd live or work

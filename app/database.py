@@ -302,6 +302,7 @@ class Database:
         self.dial_infos = defaultdict(list)  # dial rec idx -> [info rec idx]
         self.info_dial = {}               # info rec idx -> dial rec idx
         self.assets = set()
+        self.mesh_refs = {}               # 'meshes/...' -> {pidx: first id naming it} (missingfiles.py reads their textures)
         self.asset_sources = []
         self.issues = []
         self.effect_names = {}
@@ -645,9 +646,12 @@ class Database:
             self.type_counts[tag] += n
         missing = defaultdict(list)
         prec = pl['recs']
+        refs = self.mesh_refs
         for i, kind, folder, p in pl['assets']:
             if not self._asset_ok(folder, p):
                 missing[(kind, folder + '/' + p.replace('\\', '/'))].append(prec[i][1])
+            elif kind == 'Mesh':
+                refs.setdefault(('meshes/' + p.replace('\\', '/')).lower(), {}).setdefault(pidx, prec[i][1])
         entry['overrides'], entry['new'], entry['dirty'] = over, new, dirty
         entry['counts'] = dict(counts)
         entry['records'] = len(prec)

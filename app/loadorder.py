@@ -20,6 +20,24 @@ class LoadOrderError(Exception):
     pass
 
 
+def _stamp(path):
+    """A plugin file's dates and the version its header gives (the old editor's Data Files details)."""
+    out = {}
+    try:
+        s = os.stat(path)
+        out['modified'] = int(s.st_mtime)
+        out['created'] = int(getattr(s, 'st_birthtime', 0) or s.st_ctime)
+        out['size'] = s.st_size
+        if not path.lower().endswith('.omwscripts'):
+            with open(path, 'rb') as f:
+                head = f.read(16 + 8 + 300)
+            if head[:4] == b'TES3' and head[16:20] == b'HEDR':
+                out['version'] = round(struct.unpack_from('<f', head, 24)[0], 2)
+    except (OSError, struct.error):
+        pass
+    return out
+
+
 def _masters(path):
     """Masters listed in a plugin's header (nothing for Lua script lists)."""
     if path.lower().endswith('.omwscripts'):
@@ -61,7 +79,8 @@ def read(db):
 
     def row(name, on):
         f = files.get(name.lower())
-        return {'name': f[0] if f else name, 'enabled': on, 'found': bool(f),
+        st = _stamp(f[1]) if f else {}
+        return {'name': f[0] if f else name, 'enabled': on, 'found': bool(f), **st,
                 'folder': os.path.dirname(f[1]) if f else None,
                 'kind': os.path.splitext(name)[1].lower().lstrip('.'),
                 'masters': _masters(f[1]) if f else [],

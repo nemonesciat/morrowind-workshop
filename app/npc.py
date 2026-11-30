@@ -74,7 +74,7 @@ def read(db, npc_id):
     tag = r[0]
     _t, _flags, data = _data(db, ri)
     subs = [(t, bytes(d)) for t, d in iter_subrecords(data)]
-    o = {'id': r[1], 'i': ri, 'kind': 'creature' if tag == 'CREA' else 'npc', 'name': '', 'race': '', 'cls': '', 'faction': '', 'head': '', 'hair': '', 'script': '',
+    o = {'persistent': bool(_flags & 0x400), 'id': r[1], 'i': ri, 'kind': 'creature' if tag == 'CREA' else 'npc', 'name': '', 'race': '', 'cls': '', 'faction': '', 'head': '', 'hair': '', 'script': '',
          'model': '', 'level': 1, 'disposition': 50, 'reputation': 0, 'rank': 0, 'gold': 0,
          'attributes': None, 'skills': None, 'health': None, 'magicka': None, 'fatigue': None,
          'female': False, 'essential': False, 'respawn': False, 'auto': True, 'blood': 0, 'scale': 1.0,
@@ -326,6 +326,9 @@ def save(db, npc_id, o):
     ri = _find(db, npc_id)
     r = db.recs[ri]
     _t, rflags, data = _data(db, ri)
+    if 'persistent' in o:
+        # (Corpses Persist: the record's References Persist flag, so the body stays and a script can name them)
+        rflags = (rflags | 0x400) if o.get('persistent') else (rflags & ~0x400)
     old = [(t, bytes(d)) for t, d in iter_subrecords(data)]
     name = (o.get('name') or '').strip()
     if not name:

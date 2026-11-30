@@ -97,6 +97,8 @@ def read(db, rid):
         o['effects'] = tdeffects.overlay(db, tag, r[1], items.unpack_effects(data, 'ENAM'))
     if tag == 'BOOK':
         o['text'] = next((d.rstrip(b'\0').decode(ENC, 'replace') for t, d in subs if t == 'TEXT'), '')
+    if tag in ('ARMO', 'CLOT'):
+        o['parts'] = _parts(subs)
     if tag in CAN_ENCHANT:
         o['can_enchant'] = True
         eid = next((zstr(d) for t, d in subs if t == 'ENAM'), '')
@@ -111,6 +113,53 @@ def read(db, rid):
         o['spell'] = {'type': sp[0], 'cost': sp[1], 'auto': bool(sp[2] & 1)}
         o['cost_now'] = items.spell_cost(db, o['effects']) if o['effects'] else 0
     return o
+
+
+def _parts(subs):
+    """Where an armour piece or a piece of clothing is worn: [{'part': INDX, 'male': BODY id, 'female': BODY id}]."""
+    out, cur = [], None
+    for t, d in subs:
+        if t == 'INDX' and d:
+            cur = {'part': d[0], 'male': '', 'female': ''}
+            out.append(cur)
+        elif t == 'BNAM' and cur is not None:
+            cur['male'] = zstr(d)
+        elif t == 'CNAM' and cur is not None:
+            cur['female'] = zstr(d)
+    return out
+
+
+def _put_parts(db, subs, parts):
+    """The INDX/BNAM/CNAM run written again from `parts`, where the old one was (before the enchantment)."""
+    rows = []
+    for p in parts:
+        try:
+            k = int(p.get('part'))
+        except (TypeError, ValueError):
+            raise EditError('Each part needs a place on the body.')
+        if not 0 <= k <= 26:
+            raise EditError('There is no body place number %s.' % p.get('part'))
+        rows.append((k, (p.get('male') or '').strip(), (p.get('female') or '').strip()))
+    for _k, m, f in rows:
+        for b in (m, f):
+            if b:
+                bi = db.resolve_id(b)
+                if bi is None or db.recs[bi][0] != 'BODY':
+                    raise EditError('"%s" is not a body part.' % b)
+    run = []
+    for k, m, f in rows:
+        run.append(('INDX', bytes([k])))
+        if m:
+            run.append(('BNAM', zs(m)))
+        if f:
+            run.append(('CNAM', zs(f)))
+    at = next((n for n, (t, _d) in enumerate(subs) if t in ('INDX', 'BNAM', 'CNAM')), None)
+    rest = [(t, d) for t, d in subs if t not in ('INDX', 'BNAM', 'CNAM')]
+    if at is None:
+        at = next((n for n, (t, _d) in enumerate(rest) if t == 'ENAM'), len(rest))
+    else:
+        at = sum(1 for t, _d in subs[:at] if t not in ('INDX', 'BNAM', 'CNAM'))
+    return rest[:at] + run + rest[at:]
 
 
 def _set_sub(subs, tag, value, after):
@@ -164,6 +213,30 @@ def _save_ench(db, eid, ench, create):
         was = bool((db.project.records.get('ENCH|' + key) or {}).get('created'))
         db.project.set_record('ENCH', key, flags & ~0x20, join_subs(new), created=was)
     return db.recs[ei][1]
+
+
+def spell_to_ench(db, sid, et=2):
+    """The old editor's Copy To Enchanting: a new enchantment with the spell's effects, of the kind asked (0 cast once,
+    1 on strike, 2 when used, 3 constant), its cost worked out. Returns the new enchantment's id."""
+    _require_project(db)
+    ri = _find(db, sid, ('SPEL',))
+    if ri is None:
+        raise EditError('There is no spell called "%s".' % sid)
+    data, _flags = _data(db, ri)
+    effs = items.unpack_effects(data, 'ENAM')
+    if not effs:
+        raise EditError('That spell has no effects to copy.')
+    if et == 3:
+        effs = [dict(x, range=0) for x in effs]
+    base = db.recs[ri][1][:27] + '_en'
+    eid, n = base, 1
+    while db.by_key.get(('ENCH', eid.lower())) or (db.project and ('ENCH|' + eid.lower()) in db.project.records):
+        n += 1
+        eid = '%s%d' % (base[:30 - len(str(n))], n)
+    _save_ench(db, eid, {'type': et, 'effects': effs, 'auto': True}, create=True)
+    db.sync_project()
+    commit(db, 'Copied the spell "%s" to the enchantment "%s"' % (db.recs[ri][2] or db.recs[ri][1], eid))
+    return {'id': eid}
 
 
 def _own_ench_id(db, item_id):
@@ -225,6 +298,12 @@ def save(db, rid, o):
     # ---- a book's text
     if tag == 'BOOK' and 'text' in o and (o.get('text') or '') != cur.get('text', ''):
         subs = _set_sub(subs, 'TEXT', (o.get('text') or '').encode(ENC, 'replace'), after=('NAME', 'MODL', 'FNAM', 'BKDT', 'ITEX', 'SCRI'))
+    # ---- where armour and clothing are worn, and which body part shows there
+    if tag in ('ARMO', 'CLOT') and o.get('parts') is not None:
+        new_parts = [{'part': int(p.get('part', 0)), 'male': (p.get('male') or '').strip(), 'female': (p.get('female') or '').strip()} for p in o['parts']]
+        if new_parts != cur.get('parts'):
+            subs = _put_parts(db, subs, new_parts)
+            notes.append('changed where it is worn')
     # ---- effects (potions, spells, enchantments)
     if tag in ('ALCH', 'SPEL', 'ENCH') and o.get('effects') is not None and _effects_changed(cur['effects'], o['effects']):
         after = {'ALCH': ('NAME', 'MODL', 'TEXT', 'FNAM', 'SCRI', 'ALDT'), 'SPEL': ('NAME', 'FNAM', 'SPDT'), 'ENCH': ('NAME', 'ENDT')}[tag]

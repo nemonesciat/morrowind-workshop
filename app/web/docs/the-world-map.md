@@ -122,6 +122,10 @@ group anywhere later.
   In 3D, right-click a spot: **Create here**.
 - **🧲 Physics** lets loose things fall and be pushed about; keep the result or put them back.
 
+**Ctrl+X** cuts what's selected (copied, then taken away); **Ctrl+V** pastes it where you click, **Ctrl+Shift+V**
+where it was. **F3** selects the next placed one like the selected thing, place after place; **Shift+F3** the one
+before. With several things selected, **Ownership & lock** has **Apply to all selected**.
+
 ## The panels
 
 | Panel | What's in it |

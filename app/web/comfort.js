@@ -71,6 +71,10 @@ const CF_ACT = [
    run: () => W.mode === 'landshape' ? false : W.multi.size > 1 ? groupDo('delete') : W.sel ? selAction('delete') : false},
   {id: 'copy', label: 'Copy what\'s selected', keys: ['Ctrl+C'], world: true, run: () => W.sel && !String(window.getSelection() || '') ? groupDo('copy') : false},
   {id: 'paste', label: 'Paste (then click where it goes)', keys: ['Ctrl+V'], world: true, run: () => W.clip ? startGroupPlace(W.clip.items, W.clip.label) : false},
+  {id: 'cut', label: 'Cut what\'s selected (copy, then remove)', keys: ['Ctrl+X'], world: true, run: () => W.sel && !String(window.getSelection() || '') ? groupDo('cut') : false},
+  {id: 'pasteinplace', label: 'Paste in place (where it was copied from)', keys: ['Ctrl+Shift+V'], world: true, run: () => W.clip && W.clip.at ? pasteInPlace() : false},
+  {id: 'findnext', label: 'Find next: the next one like the selected thing', keys: ['F3'], world: true, run: () => findStep(1)},
+  {id: 'findprev', label: 'Find previous', keys: ['Shift+F3'], world: true, run: () => findStep(-1)},
   {id: 'dup', label: 'Duplicate what\'s selected', keys: ['Ctrl+D'], world: true, run: () => W.sel ? groupDo('dup') : false},
   {id: 'selall', label: 'Select everything you can see', keys: ['Ctrl+A'], world: true, run: () => cfSelectAll()},
   {id: 'samekind', label: 'Select all like the selected one', keys: [], world: true, run: () => { const r = cfSelRef(); if (!r) return false; cfSelectLike(r); }},
@@ -310,6 +314,9 @@ function cfPasteItem(at){
   if (at) return {label: `📋 Paste ${W.clip.label} here`, act: () => { W.groupPlace = {items: W.clip.items, label: W.clip.label, yaw: 0}; placeGroupAt(at[0], at[1], V3.on ? at[2] : null); }};
   return {label: `📋 Paste ${W.clip.label}… (click where it goes)`, act: () => startGroupPlace(W.clip.items, W.clip.label)};
 }
+function cfPasteInPlaceItem(){
+  return W.clip && W.clip.at ? {label: `📋 Paste ${W.clip.label} in place`, act: pasteInPlace} : null;
+}
 
 // hit: [cell, ref] under the mouse (or null); at: the world spot [x, y, z] under it (or null)
 // opt: {favs: true} for Shift+F, your favourites alone (ctxmenu.js)
@@ -322,7 +329,7 @@ function cfMenuAt(e, hit, at, locked, opt){
   const head = t => items.push({label: t, disabled: true, head: true});
   if (hit && W.multi.size > 1 && inMulti(hit[0], hit[1].k)){
     head(`${W.multi.size} objects`);
-    items.push({label: '⧉ Copy', act: () => groupDo('copy')}, {label: 'Duplicate', act: () => groupDo('dup')},
+    items.push({label: '⧉ Copy', act: () => groupDo('copy')}, {label: '✂ Cut', act: () => groupDo('cut')}, {label: 'Duplicate', act: () => groupDo('dup')},
       {label: '⟳ Turn 90°', act: () => groupDo('turn')}, {label: '⟲ Turn 90° the other way', act: () => groupDo('turnback')},
       {label: '⤢ Scale them…', act: () => cfRun('scale')}, {label: '⤡ Tilt them…', act: () => cfRun('tilt')},
       {label: '🎲 Turn each its own way…', act: () => cfRun('turneach')},
@@ -333,6 +340,7 @@ function cfMenuAt(e, hit, at, locked, opt){
       {label: '⚙ Make the statics scriptable…', act: () => msOpen({group: true, cell: hit[0]})},
       {label: '🧩 Save as a prefab…', act: () => { const f = $('#g-prefabname'); if (f) f.value = ''; groupDo('prefab'); }});
     if (W.clip) items.push(cfPasteItem(null));
+    if (cfPasteInPlaceItem()) items.push(cfPasteInPlaceItem());
     if (typeof twObjectItems === 'function') items.push(...twObjectItems(null, null));
     sep(); items.push({label: '◌ Hide them (H)', act: () => cfRun('hide')}, {label: 'Hide everything else (Shift+H)', act: () => cfRun('isolate')},
       {label: 'Clear the selection', act: () => cfRun('clearsel')}, {label: 'Delete all of them', act: () => groupDo('delete')});
@@ -359,8 +367,9 @@ function cfMenuAt(e, hit, at, locked, opt){
     if (r.ri != null) items.push({label: '📄 Open its record', act: () => { showView('browse'); openRecord(r.ri, true); }});
     items.push({label: '🔎 Where it\'s used (F1)', act: () => qolUses(r.id)});
     sep();
-    items.push({label: '⧉ Copy', act: () => groupDo('copy')});
+    items.push({label: '⧉ Copy', act: () => groupDo('copy')}, {label: '✂ Cut', act: () => groupDo('cut')});
     if (W.clip) items.push(cfPasteItem(at));
+    if (cfPasteInPlaceItem()) items.push(cfPasteInPlaceItem());
     items.push({label: 'Duplicate', act: () => selAction('dup')}, {label: '⟳ Turn 90°', act: () => groupDo('turn')}, {label: '⤡ Tilt…', act: () => cfRun('tilt')}, {label: '⤢ Scale…', act: () => cfRun('scale')});
     // (another view open: link this door with one there, send or move this there; twowin.js)
     if (typeof twObjectItems === 'function') items.push(...twObjectItems(ck, r));

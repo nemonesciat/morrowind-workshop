@@ -1898,6 +1898,7 @@ function renderHealth(){
   }
   // (conflicts between plugins: web/conflicts.js, kept when the page is drawn again)
   h += `<div id="conflictwrap">${typeof conflictsHtml === 'function' ? conflictsHtml() : ''}</div>`;
+  h += `<div id="worldtestwrap">${typeof wtHtml === 'function' ? wtHtml() : ''}</div>`;
   h += `<h3 style="margin-top:28px;color:var(--muted);font-weight:500">Where your files are read from</h3><table class="t">` +
     H.sources.map(s => `<tr><td class="ty">${s.kind}</td><td class="path">${esc(s.path)}</td><td class="num" style="width:90px">${fmtN(s.files)}</td></tr>`).join('') +
     `</table><p class="lead" style="margin-top:10px;font-size:12.5px">Settings read from: ${H.config.config_files.map(esc).join(' and ')}</p>` +
@@ -3580,9 +3581,19 @@ async function groupDo(a){
   if (a === 'copy'){
     // (a selection whose place is gone, after an Undo: the refusal was an uncaught page error, 2026-11-04)
     let r; try { r = await post('/api/group/copy', {refs: selRefsBody()}); } catch (e){ toast(e.message); return; }
-    W.clip = {items: r.items, label: sel.length > 1 ? `${sel.length} objects` : (sel[0][1].name || sel[0][1].id)};
-    toast(`Copied ${W.clip.label}. Press Ctrl+V to paste: point where it goes and click.`);
+    W.clip = {items: r.items, label: sel.length > 1 ? `${sel.length} objects` : (sel[0][1].name || sel[0][1].id), at: clipSpot(sel)};
+    toast(`Copied ${W.clip.label}. Press Ctrl+V to paste: point where it goes and click (Ctrl+Shift+V: where it was).`);
     renderWside();
+    return;
+  }
+  if (a === 'cut'){
+    // (copied, then taken away: the copy changes nothing, so the one Undo is the removal)
+    let r; try { r = await post('/api/group/copy', {refs: selRefsBody()}); } catch (e){ toast(e.message); return; }
+    if (!await needProject()) return;
+    const label = sel.length > 1 ? `${sel.length} objects` : (sel[0][1].name || sel[0][1].id), at = clipSpot(sel);
+    const d = await groupAction('/api/group/delete', {refs: selRefsBody()}, `Cut ${label}`);
+    if (d){ W.clip = {items: r.items, label, at}; W.multi.clear(); W.sel = null; renderWside(); drawMap();
+      toast(`Cut ${label}. Ctrl+V pastes it where you click, Ctrl+Shift+V where it was.`); }
     return;
   }
   if (!await needProject()) return;
@@ -3617,6 +3628,52 @@ async function groupDo(a){
       W.prefabs = null; toast(`Saved prefab "${name.trim()}". Find it under Place → Prefabs.`); renderWside();
     } catch (e){ toast(e.message, true); }
   }
+}
+// where a copied group stood (the middle and the bottom, as group/copy measures them): for Paste in Place
+function clipSpot(sel){
+  const xs = sel.map(s => s[1].p[0]), ys = sel.map(s => s[1].p[1]);
+  return {cell: sel[0][0], x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2,
+          z: Math.min(...sel.map(([, r]) => r.p[2] + ((r.b || [0, 0, 0])[2]) * (r.s || 1)))};
+}
+// the old editor's Paste in Place: at the spot it was copied from (outdoors the cell there; indoors this place)
+async function pasteInPlace(){
+  const C = W.clip; if (!C || !C.at || !await needProject()) return false;
+  const cell = W.ext ? cellKeyAt(C.at.x, C.at.y) : W.key;
+  if (!cell) return false;
+  const r = await groupAction('/api/group/place', {cell, items: C.items, x: C.at.x, y: C.at.y, z: C.at.z, yaw: 0, label: C.label}, `Pasted ${C.label} in place`);
+  if (r){ W.multi.clear(); r.placed.forEach(p => W.multi.set(mkey(p.cell, p.ref), {cell: p.cell, k: p.ref})); const l = r.placed[r.placed.length - 1]; W.sel = {cell: l.cell, k: l.ref}; if (W.multi.size < 2) W.multi.clear(); renderWside(); drawMap(); }
+  return true;
+}
+// Find Next / Previous (F3, Shift+F3): every placed copy of the selected thing, place by place
+const FN = {id: null, places: [], at: -1};
+async function findStep(dir){
+  const r = W.sel && findRef(W.sel.cell, W.sel.k);
+  const id = r ? r.id : FN.id;
+  if (!id){ toast('Select something first: F3 then goes to the next one like it.'); return true; }
+  if (FN.id !== id){
+    let u; try { u = await api('/api/uses?id=' + encodeURIComponent(id)); } catch (e){ toast(e.message, true); return true; }
+    FN.id = id; FN.places = (u.places || []).map(p => p.key); FN.at = -1;
+  }
+  // the copies in this place first, in order, then the next place's
+  const here = Object.entries(W.cells || {}).flatMap(([ck, c]) => (c.refs || []).filter(x => x.id.toLowerCase() === id.toLowerCase() && !x.gone).map(x => [ck, x]));
+  here.sort((a, b) => a[1].p[0] - b[1].p[0] || a[1].p[1] - b[1].p[1]);
+  const n = r ? here.findIndex(([ck, x]) => ck === W.sel.cell && x.k === W.sel.k) : -1;
+  const nx = n + dir;
+  if (here.length && nx >= 0 && nx < here.length){ const [ck, x] = here[nx]; selectRef(ck, x.k); if (V3.on && typeof v3Focus === 'function') v3Focus(x); return true; }
+  if (!FN.places.length){ toast(`No other ${id} anywhere.`); return true; }
+  const cur = FN.places.findIndex(k => k === W.key || (W.ext && k.startsWith('#') && W.cells && W.cells[k]));
+  FN.at = ((cur >= 0 ? cur : FN.at) + dir + FN.places.length) % FN.places.length;
+  const key = FN.places[FN.at];
+  await worldOpen(key);
+  const t = Date.now();
+  while (Date.now() - t < 8000){
+    const c = W.cells && W.cells[key];
+    const list = c && (c.refs || []).filter(x => x.id.toLowerCase() === id.toLowerCase() && !x.gone);
+    if (list && list.length){ const x = dir > 0 ? list[0] : list[list.length - 1]; selectRef(key, x.k); if (V3.on && typeof v3Focus === 'function') v3Focus(x); break; }
+    await new Promise(res => setTimeout(res, 150));
+  }
+  toast(`${id}: place ${FN.at + 1} of ${FN.places.length}`);
+  return true;
 }
 function groupHint(){
   const G = W.groupPlace; if (!G) return;
@@ -3836,7 +3893,8 @@ async function redrawPaths(btn){
   if (btn) btn.disabled = true;
   toast('Redrawing the walking paths…');
   try {
-    const m = await post('/api/paths', {cell: W.key});
+    const sp = $('#w-pathspace'), spacing = sp ? sp.value : 'usual';
+    const m = await post('/api/paths', {cell: W.key, spacing});
     W.cells[W.key] = prepCell(m); W.info = m; W.showPaths = true;
     toast(`Redrew the walking paths: ${m.made.points} points, ${m.made.links} links. Undo brings the old ones back.`);
     await afterChange(); renderWside(); drawMap(); if (V3.on) v3Refresh();
@@ -3854,6 +3912,7 @@ function pathsPanelHtml(i){
     <div class="actions" style="margin-top:8px">${editing
       ? '<button class="btn sm primary" id="w-editpaths">✓ Done (save)</button><button class="btn sm" id="w-discardpaths">Discard changes</button>'
       : `<button class="btn sm primary" id="w-editpaths" title="Add, move, join and take out points yourself, on the map or in 3D">✎ Edit by hand</button>
+        <select class="inp" id="w-pathspace" style="width:auto;padding:2px 6px" title="How far apart the points are"><option value="close">Close</option><option value="usual" selected>Usual spacing</option><option value="wide">Wide</option></select>
         <button class="btn sm" id="w-makepaths" title="${i.interior ? 'Redraw them by the usual path grid rules: a point to a tile (fewer in open floor), joined only where you can walk straight between them, round the furniture, no redundant links, a point at every door. Replaces the paths here now, the game\'s own too' : 'Work out paths over the walkable ground, around buildings, rocks and trees'}">${n ? '↻ Redraw them' : '＋ Make them for me'}</button>`}</div>
     <h3>Editing by hand</h3>
     <ul class="glist" style="font-size:12.5px;margin-top:4px">
@@ -3976,13 +4035,13 @@ function renderWside_(){
   body('view').innerHTML = h.slice(cut[2]);
   if (body('paths')) body('paths').innerHTML = pathsPanelHtml(i);
   // Sky: region, weather and time outdoors, the lighting indoors; Land: shaping and height maps
-  if (body('sky')) body('sky').innerHTML = `<div class="wpane on" data-pane="sky">${i.interior ? `<h3 style="margin-top:4px">Lighting &amp; settings${typeof guideLink === 'function' ? guideLink('furnishing-and-checking.md', 'Lighting, fog and water') : ''}</h3><div id="w-placeset"></div>` : regViewHtml(i)}</div>`;
+  if (body('sky')) body('sky').innerHTML = `<div class="wpane on" data-pane="sky">${i.interior ? `<h3 style="margin-top:4px">Lighting &amp; settings${typeof guideLink === 'function' ? guideLink('furnishing-and-checking.md', 'Lighting, fog and water') : ''}</h3><div id="w-placeset"></div>` : regViewHtml(i) + '<div id="w-extset"></div>'}</div>`;
   if (body('land')) body('land').innerHTML = `<div class="wpane on" data-pane="land">${i.interior ? '<div class="msg" style="padding:10px 0">Outdoors only.</div>' : typeof lmViewHtml === 'function' ? lmViewHtml(i) : ''}</div>`;
   if (keepList){ const nl = document.getElementById(keepTyped[1] + '-l'); if (nl && nl !== keepList) nl.replaceWith(keepList); }
   renderOList(refs);
   renderRecent(); renderPlacing(); renderPrefabs();
   bindWside();
-  if (i.interior) renderPlaceSettings(i); else { regViewBind(i); if (typeof lmViewBind === 'function') lmViewBind(i); }
+  if (i.interior) renderPlaceSettings(i); else { regViewBind(i); if (typeof lmViewBind === 'function') lmViewBind(i); extCellSettings(i); }
   if (typeof refPropsRender === 'function') refPropsRender();
   if (sel) dressProbe(W.sel.cell, sel);
   disposeViews('sel');
@@ -3995,6 +4054,25 @@ function renderWside_(){
   if (W.tab !== W.tabShown){ W.tabShown = W.tab; wsTab(W.tab); }
   wpAfterRender();
   if (typeof qolAfterRender === 'function') qolAfterRender();
+}
+// ----- an outdoor cell's own settings (Sky panel, under the region): no sleeping here, its colour on the game's map
+async function extCellSettings(i){
+  const box = $('#w-extset'); if (!box || !i.key || !i.key.startsWith('#')) return;
+  let s; try { s = (await api('/api/place/settings?key=' + encodeURIComponent(i.key))).settings; } catch (e){ return; }
+  if (!document.contains(box)) return;
+  const col = s.map_colour ? plHex(s.map_colour) : '#000000';
+  box.innerHTML = `<h3 style="margin-top:12px">This cell</h3>
+    <label class="msg plrow" title="Resting here says it's illegal, as in towns"><input type="checkbox" id="xc-sleep" ${s.no_sleep ? 'checked' : ''}> No sleeping here</label>
+    <label class="msg plrow" title="The colour this cell shows on the game's own map (its region's, when none)"><input type="checkbox" id="xc-colon" ${s.map_colour ? 'checked' : ''}> Its own map colour <input type="color" id="xc-col" value="${col}" ${s.map_colour ? '' : 'disabled'}></label>
+    <div class="actions"><button class="btn sm" id="xc-save">Save</button></div>`;
+  $('#xc-colon').onchange = () => { $('#xc-col').disabled = !$('#xc-colon').checked; };
+  $('#xc-save').onclick = async () => {
+    if (!await needProject()) return;
+    try {
+      await post('/api/place/settings', {key: i.key, settings: {no_sleep: $('#xc-sleep').checked, map_colour: $('#xc-colon').checked ? plRgb($('#xc-col').value) : null}});
+      toast('Saved. Undo puts it back.'); afterChange();
+    } catch (e){ toast(e.message, true); }
+  };
 }
 // ----- an interior's lighting, fog, water and rules (Sky panel). Changes show in 3D straight away; Save keeps them.
 let PL_PRESETS = null;
@@ -5681,6 +5759,8 @@ $('#filebtn').onclick = e => {
     <hr>
     <button data-op="merge"${off} title="Add everything another of your mods holds to this one">Merge a mod into this one…</button>
     <button data-op="mergefile"${off} title="Add everything an .esp or .omwaddon holds to this one; the file itself is only read">Merge a plugin file…</button>
+    <button data-op="mergemany"${off} title="Several plugins of your load order added to this one, one after another">Merge several plugins…</button>
+    <button data-op="textio"${off} title="One kind of record as a table of text, for a spreadsheet or a translator, and back">Records as text…</button>
     <button data-op="folder"${off}>Show in folder</button>
     <button data-op="mods" title="Every mod you made or opened here: switch, show its folder, delete">Manage mods…</button>
     <button data-op="share"${off} title="Check the mod, write a readme and pack a zip">Get ready to share…</button>`;
@@ -5711,7 +5791,7 @@ $('#filemenu').addEventListener('click', e => {
   $('#filemenu').style.display = 'none';
   ({new: () => projectModal(true), open: fileOpen, close: fileClose, save: () => fileSave(), saveversion: () => saveVersion(), saveas: saveAsModal, versions: versionsModal, merge: () => mergeModal(), mergefile: mergeFile,
     folder: async () => { try { await post('/api/mods/show', {}); } catch (err){ toast(err.message, true); } },
-    mods: modsModal, share: () => showView('release')})[b.dataset.op]();
+    mods: modsModal, share: () => showView('release'), textio: () => tioModal(), mergemany: () => mergeManyModal()})[b.dataset.op]();
 });
 // The versions of the open mod: the ones you saved (kept until you remove them) and the backups the Workshop makes
 // by itself (rotated: Settings says how many). Restore backs up how the mod is now first.
@@ -5862,6 +5942,9 @@ poll();
 <script src="/web/together.js"></script>
 <script src="/web/bridge.js"></script>
 <script src="/web/loadorder.js"></script>
+<script src="/web/findtext.js"></script>
+<script src="/web/worldtest.js"></script>
+<script src="/web/textio.js"></script>
 <script src="/web/help.js"></script>
 <script src="/web/demo.js"></script>
 <script src="/web/navmenu.js"></script>

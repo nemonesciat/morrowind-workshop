@@ -16,6 +16,12 @@
   out.lockedFirst = rows.length > 0 && !rows[0].hasAttribute('draggable') && !!rows[0].querySelector('.lohandle[title*="stays first"]');
   out.clashHead = [...document.querySelectorAll('#pluginwrap h3')].some(h => h.textContent.includes('Same files'));
   out.saveOff = $('#df-save').disabled;
+  // the missing files: asked in the background, then both lists (or their 'None' lines) and Look again
+  document.querySelector('[data-lotab="missing"]').click();
+  const mf = await until(() => $('#mf-again'), 600000);
+  out.missingTab = !!mf;
+  const heads = [...document.querySelectorAll('#pluginwrap h3')].map(h => h.textContent);
+  out.missingLists = heads.some(t => t.includes('Files records name')) && heads.some(t => t.includes('Textures inside meshes'));
   document.querySelector('[data-lotab="plugins"]').click();
   out.back = !!(await until(() => $('#lo-save')));
   $('#lo-paste').click();

@@ -151,6 +151,7 @@ function cWho(box){
       <div class="cchecks">
         <label title="They can still die; the game then tells the player a quest can't go on"><input type="checkbox" data-cf="essential" ${d.essential ? 'checked' : ''}> Essential (warns if they die)</label>
         <label title="Comes back some time after being killed (mostly for guards and creatures)"><input type="checkbox" data-cf="respawn" ${d.respawn ? 'checked' : ''}> Respawns</label>
+        <label title="The body stays where they fall, and a script can name them by their ID (the record's References Persist)"><input type="checkbox" data-cf="persistent" ${d.persistent ? 'checked' : ''}> Corpses persist</label>
         <label>Blood <select class="inp sm" data-cf="blood" data-num>${o.blood.map(([n, v]) => `<option value="${v}" ${v === d.blood ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       </div>
       ${d.placed.length ? `<div class="cplaced"><b>Stands in:</b> ${d.placed.map(p => `<a href="#" data-cplace="${esc(p.key)}">${esc(p.name)}</a>`).join(' · ')}</div>`
@@ -299,12 +300,12 @@ function cAI(box){
         ${cField('For hours', `<input class="inp num" type="number" min="0" max="24" data-cf="ai.${n}.duration" data-num value="${a.duration}">`, '0 = forever')}</div>
         <details><summary class="msg">Idle animations (how often they fidget)</summary><div class="cidles">${C.opts.idles.map((nm, i) => cSlider(`ai.${n}.idle.${i}`, a.idle[i] || 0, 0, 100, nm)).join('')}</div></details>`;
     } else if (a.kind === 'travel'){
-      body = `<div class="crow">${['X', 'Y', 'Z'].map((l, i) => cField(l, `<input class="inp num" type="number" data-cf="ai.${n}.p.${i}" data-num value="${Math.round(a.p[i])}">`)).join('')}</div>`;
+      body = `<div class="crow">${['X', 'Y', 'Z'].map((l, i) => cField(l, `<input class="inp num" type="number" data-cf="ai.${n}.p.${i}" data-num value="${Math.round(a.p[i])}">`)).join('')}</div>${cAiSpotBtns(n)}`;
     } else if (a.kind === 'follow' || a.kind === 'escort'){
       body = `<div class="crow">${cField(a.kind === 'follow' ? 'Follow' : 'Escort', `<input class="inp" data-cf="ai.${n}.target" value="${esc(a.target)}" placeholder="player">`, 'an NPC or creature ID, or "player"')}
         ${cField('For hours', `<input class="inp num" type="number" min="0" max="24" data-cf="ai.${n}.duration" data-num value="${a.duration}">`, '0 = until they get there')}</div>
         <div class="crow">${cField('Place (indoors)', `<input class="inp" data-cf="ai.${n}.cell" value="${esc(a.cell)}" placeholder="outdoors">`)}
-        ${['X', 'Y', 'Z'].map((l, i) => cField(l, `<input class="inp num" type="number" data-cf="ai.${n}.p.${i}" data-num value="${Math.round(a.p[i])}">`)).join('')}</div>`;
+        ${['X', 'Y', 'Z'].map((l, i) => cField(l, `<input class="inp num" type="number" data-cf="ai.${n}.p.${i}" data-num value="${Math.round(a.p[i])}">`)).join('')}</div>${cAiSpotBtns(n)}`;
     } else if (a.kind === 'activate'){
       body = cField('Object ID', `<input class="inp" data-cf="ai.${n}.target" value="${esc(a.target)}">`, 'e.g. a lever or door they go and use');
     }
@@ -312,6 +313,22 @@ function cAI(box){
       <span><button class="btn sm" data-aiup="${n}" ${n ? '' : 'disabled'}>↑</button><button class="btn sm danger" data-aidel="${n}">✕</button></span></div>${body}</div>`;
   }).join('') || '<div class="msg">Nothing: they stand still.</div>';
   cBind(list);
+  // (a package's spot: taken from the World map, what's selected there or the middle of the view; or shown there)
+  list.querySelectorAll('[data-aispot]').forEach(b => b.onclick = () => {
+    const a = d.ai[+b.dataset.aispot];
+    const sel = W.sel && findRef(W.sel.cell, W.sel.k);
+    let p = null, cell = '';
+    if (sel){ p = sel.p.slice(0, 3); cell = W.sel.cell.startsWith('#') ? '' : (W.info && W.info.name) || W.sel.cell; }
+    else if (W.key){ p = [W.cam.x, W.cam.y, groundZ(W.cam.x, W.cam.y)]; cell = W.ext ? '' : (W.info && W.info.name) || W.key; }
+    if (!p) return toast('Open the place on the World map first, and select where they should go (or put it in the middle of the view).', true);
+    a.p = p.map(v => Math.round(v)); if ('cell' in a) a.cell = cell;
+    toast(`Spot set: ${a.p.join(', ')}${cell ? ' in ' + cell : ' outdoors'}. Save to keep it.`); cRender();
+  });
+  list.querySelectorAll('[data-aiview]').forEach(b => b.onclick = () => {
+    const a = d.ai[+b.dataset.aiview], [x, y, z] = a.p;
+    const key = a.cell ? a.cell.toLowerCase() : extKey(Math.floor(x / CELL), Math.floor(y / CELL));
+    showView('world'); gotoSpot(key, x, y, z);
+  });
   list.querySelectorAll('[data-aidel]').forEach(b => b.onclick = () => { d.ai.splice(+b.dataset.aidel, 1); cRender(); });
   list.querySelectorAll('[data-aiup]').forEach(b => b.onclick = () => { const n = +b.dataset.aiup; [d.ai[n - 1], d.ai[n]] = [d.ai[n], d.ai[n - 1]]; cRender(); });
   $('#c-aiadd').onchange = e => {
@@ -320,6 +337,11 @@ function cAI(box){
       : k === 'activate' ? {kind: k, target: '', repeat: false} : {kind: k, p: [0, 0, 0], duration: 0, target: 'player', cell: '', repeat: false});
     cRender();
   };
+}
+
+function cAiSpotBtns(n){
+  return `<div class="actions" style="margin-top:4px"><button class="btn sm" data-aispot="${n}" title="Take the spot from the World map: what's selected there, or the middle of the view">📍 From the map</button>
+    <button class="btn sm" data-aiview="${n}" title="Open the World map at this spot">👁 View location</button></div>`;
 }
 
 // ----- Services and travel

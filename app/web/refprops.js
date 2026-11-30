@@ -46,7 +46,9 @@ async function refPropsRender(){
     h += `<label class="cfield"><span>Soul inside</span>${pick('soul', 'a creature… (search); for soul gems')}<small>A filled soul gem: it holds that creature's soul for enchanting.</small></label>`;
   }
   if (!d.can_own && !d.can_lock && !d.uses_label && !d.can_soul) h += '<div class="msg">Nothing of this kind to set on this object.</div>';
-  h += `<div class="actions"><button class="btn sm primary" id="rp-save" ${dirty ? '' : 'disabled'}>${dirty ? 'Save' : 'Saved'}</button>${dirty ? '<button class="btn sm" id="rp-undo">↺ Undo edits</button>' : ''}</div></div>`;
+  const many = W.multi && W.multi.size > 1 ? W.multi.size : 0;
+  h += `<div class="actions"><button class="btn sm primary" id="rp-save" ${dirty ? '' : 'disabled'}>${dirty ? 'Save' : 'Saved'}</button>${dirty ? '<button class="btn sm" id="rp-undo">↺ Undo edits</button>' : ''}
+    ${many ? `<button class="btn sm" id="rp-many" title="Give this owner${d.can_lock ? ', lock, key and trap' : ''} to every selected object that can take them (one Undo)">Apply to all ${many} selected</button>` : ''}</div></div>`;
   box.innerHTML = h;
   const bind = (f, types) => {
     const inp = $('#rp-' + f); if (!inp) return;
@@ -60,6 +62,16 @@ async function refPropsRender(){
   const us = $('#rp-uses'); if (us) us.onchange = () => { d.uses = us.value === '' ? null : Math.max(0, +us.value || 0); refPropsRender(); };
   $('#rp-close').onclick = () => { RP.open = false; refPropsRender(); };
   const un = $('#rp-undo'); if (un) un.onclick = () => { RP.data = JSON.parse(RP.orig); refPropsRender(); };
+  const mb = $('#rp-many'); if (mb) mb.onclick = async () => {
+    if (!await needProject()) return;
+    const parts = (d.can_own ? ['own'] : []).concat(d.can_lock ? ['lock'] : []);
+    const refs = [...W.multi.values()].map(x => ({cell: x.cell, ref: x.k}));
+    try {
+      const r = await post('/api/ref/props/many', {refs, parts, data: {owner: d.owner, faction: d.faction, rank: d.rank, global: d.global, lock: d.lock, key: d.key, trap: d.trap}});
+      toast(`Set on ${r.done} object${r.done === 1 ? '' : 's'}${r.skipped ? ` (${r.skipped} can't take it)` : ''}. One Undo puts them back.`);
+      RP.data = null; afterChange(); refPropsRender();
+    } catch (e){ toast(e.message, true); }
+  };
   $('#rp-save').onclick = async () => {
     if (!await needProject()) return;
     const cell = RP.cell, k = RP.k;

@@ -25,6 +25,10 @@ in the game: stats, effects, enchantments, looks, script. Your version goes into
 - **🖼 From a picture…** beside an Icon box makes an inventory icon from any picture, at the sizes the game wants.
   **📦 From the Library…** beside a Model box uses one of your Library's models.
 
+Armour and clothing have **Where it's worn**: each place on the body the piece covers, with the body part shown
+there on men and on women. A spell's editor has **Copy to an enchantment**, which makes an enchantment with the same
+effects (when used, on strike, cast once or constant) to put on an item.
+
 ## The Forge: weapons and armour
 
 **Create → Forge a weapon or armour** (or right-click a weapon or armour piece → **⚒ Forge a new piece like this…**).

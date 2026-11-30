@@ -95,7 +95,7 @@ _f(A, 'GetLineOfSight', 'i', True, 'True if there is a clear line between them.'
 _f(A, 'GetLOS', 'i', True, 'Same as GetLineOfSight.')
 _f(A, 'GetDeadCount', 'i', True, 'How many of this NPC/creature have died: if ( GetDeadCount "fargoth" > 0 )', ref=False)
 _f(A, 'Resurrect', '', desc='Bring this actor back to life.')
-_f(A, 'GetRace', 'i', True, 'True if this actor is of that race: if ( player->GetRace "Dark Elf" == 1 )')
+_f(A, 'GetRace', 'r', True, 'True if this actor is of that race: if ( player->GetRace "Dark Elf" == 1 )')
 _f(A, 'GetLevel', '', True, 'This actor\'s level.')
 _f(A, 'SetLevel', 'n', desc='Set this actor\'s level.')
 _f(A, 'GetSpell', 'p', True, 'True if this actor knows the spell.')
@@ -223,12 +223,12 @@ _f(P, 'PCForce3rdPerson', '', ref=False)
 _f(P, 'PCGet3rdPerson', '', True, ref=False)
 
 W = 'World, time & sound'
-_f(W, 'PlaySound', 's', desc='Play a sound: PlaySound "Door Stone Open"', ref=False)
-_f(W, 'PlaySoundVP', 'snn', desc='Play a sound with volume and pitch.', ref=False)
-_f(W, 'PlaySound3D', 's', desc='Play a sound from this object.')
-_f(W, 'PlaySound3DVP', 'snn', desc='')
-_f(W, 'PlayLoopSound3D', 's', desc='Keep playing a sound from this object.')
-_f(W, 'PlayLoopSound3DVP', 'snn', desc='')
+_f(W, 'PlaySound', 'o', desc='Play a sound: PlaySound "Door Stone Open"', ref=False)
+_f(W, 'PlaySoundVP', 'onn', desc='Play a sound with volume and pitch.', ref=False)
+_f(W, 'PlaySound3D', 'o', desc='Play a sound from this object.')
+_f(W, 'PlaySound3DVP', 'onn', desc='')
+_f(W, 'PlayLoopSound3D', 'o', desc='Keep playing a sound from this object.')
+_f(W, 'PlayLoopSound3DVP', 'onn', desc='')
 _f(W, 'StopSound', 's', desc='Stop a sound.')
 _f(W, 'GetSoundPlaying', 's', True, 'True while a sound plays.')
 _f(W, 'StreamMusic', 's', desc='Play a music file: StreamMusic "Explore\\mx_explore_1.mp3"', ref=False)
@@ -306,6 +306,7 @@ def _strip_comment(line):
 
 class _Ctx:
     def __init__(self, db, script_id):
+        self.result = False       # a dialogue line's result: no declarations, the speaker's own variables known
         self.db = db
         self.script_id = script_id
         self.locals = {}          # lower -> (name, kind)
@@ -361,11 +362,75 @@ def _check_arg(ctx, ln, code, tok):
         if not db.by_key.get(('FACT', v.lower())):
             ctx.msg(ln, 'warning', 'There is no faction called "%s".' % v, tok[2])
     elif code == 'p':
-        if not ctx.exists(v):
+        k = ctx.kind_of(v)
+        if k is None:
             ctx.msg(ln, 'warning', 'There is no spell called "%s".' % v, tok[2])
+        elif k != 'SPEL':
+            ctx.msg(ln, 'warning', '"%s" is %s, not a spell.' % (v, KIND_NAMES.get(k, 'a ' + k)), tok[2])
+    elif code == 'o':
+        if not db.by_key.get(('SOUN', v.lower())):
+            ctx.msg(ln, 'warning', 'There is no sound called "%s" (sounds are named by their ID, e.g. "Door Stone Open").' % v, tok[2])
+    elif code == 'r':
+        if not db.by_key.get(('RACE', v.lower())):
+            ctx.msg(ln, 'warning', 'There is no race called "%s" (races are named by their ID, e.g. "Dark Elf").' % v, tok[2])
     elif code == 'i':
         if not ctx.exists(v):
             ctx.msg(ln, 'warning', 'Nothing in your load order has the ID "%s".' % v, tok[2])
+
+
+KIND_NAMES = {'ALCH': 'a potion', 'ENCH': 'an enchantment', 'MISC': 'an item', 'WEAP': 'a weapon', 'ARMO': 'armour',
+              'CLOT': 'clothing', 'BOOK': 'a book', 'INGR': 'an ingredient', 'NPC_': 'a person', 'CREA': 'a creature',
+              'SCPT': 'a script', 'STAT': 'a static', 'DIAL': 'a topic'}
+MAX_NESTING = 9          # (the old editor refused a tenth if or while inside the others)
+MAX_QUOTED = 9           # (and more than nine texts in quotes after MessageBox or Choice)
+
+
+def script_locals(db, owner):
+    """The local variable names (lower case) of the script an object (or a script ID) has, or None when it has none."""
+    low = (owner or '').lower()
+    sid = None
+    if db.by_key.get(('SCPT', low)):
+        sid = low
+    else:
+        ri = db.resolve_id(owner)
+        if ri is not None:
+            r = db.recs[ri]
+            try:
+                for t, d in iter_subrecords(db.files[r[3]].record_at(r[4])[2]):
+                    if t == 'SCRI':
+                        sid = bytes(d).decode(ENC, 'replace').rstrip('\0').lower()
+                        break
+            except Exception:
+                return None
+    if not sid:
+        return None
+    ri = _winner(db, sid)
+    if ri is None:
+        return None
+    r = db.recs[ri]
+    text = ''
+    try:
+        for t, d in iter_subrecords(db.files[r[3]].record_at(r[4])[2]):
+            if t == 'SCTX':
+                text = bytes(d).decode(ENC, 'replace')
+    except Exception:
+        return None
+    return {m.group(1).lower() for m in re.finditer(r'(?im)^\s*(?:short|long|float)\s+"?([A-Za-z_0-9][\w]*)', text)}
+
+
+def _owner_var(ctx, ln, owner_tok, var_tok):
+    """someone.variable: someone exists, and has a script that declares the variable."""
+    owner, var = _unq(owner_tok), _unq(var_tok)
+    if not ctx.exists(owner) and not ctx.db.by_key.get(('SCPT', owner.lower())):
+        ctx.msg(ln, 'warning', 'Nothing called "%s" (before the dot) exists.' % owner, owner_tok[2])
+        return
+    if owner.lower() == 'player':
+        return
+    names = script_locals(ctx.db, owner)
+    if names is None:
+        ctx.msg(ln, 'warning', '"%s" has no script, so it has no variable "%s".' % (owner, var), var_tok[2])
+    elif var.lower() not in names:
+        ctx.msg(ln, 'warning', 'The script of "%s" has no variable "%s".' % (owner, var), var_tok[2])
 
 
 _cells_cache = None
@@ -418,7 +483,10 @@ def _call(ctx, ln, toks, i, in_expr):
         else:
             ctx.msg(ln, 'warning', '"%s" is not a command I know. Check the spelling (the reference on the right lists them).' % name, t[2])
         return len(toks)
-    if in_expr and not f['value']:
+    if in_expr and f['name'].lower() == 'journal':
+        ctx.msg(ln, 'error', 'Don\'t use Journal in an if: it sets the stage. To test it, use GetJournalIndex "%s".' % (
+            _unq(toks[i + 1]) if i + 1 < len(toks) else 'QuestID'), t[2])
+    elif in_expr and not f['value']:
         ctx.msg(ln, 'warning', '%s doesn\'t give back a value, so it can\'t be tested or used in a calculation.' % f['name'], t[2])
     req, _, opt = f['args'].partition('|')
     i += 1
@@ -450,6 +518,14 @@ def _call(ctx, ln, toks, i, in_expr):
             break
         args.append(toks[i])
         i += 1
+    if f['name'].lower() in ('messagebox', 'choice') and sum(1 for a in args if a[0] == 'str') > MAX_QUOTED:
+        ctx.msg(ln, 'error', 'Too many texts in quotes for %s: at most %d (the game\'s own editor refused more).' % (f['name'], MAX_QUOTED), t[2])
+    if f['name'].lower() == 'modregion':
+        nums = [a for a in args[1:] if a[0] == 'num']
+        if nums and len(nums) == len(args) - 1:
+            total = sum(float(a[1]) for a in nums)
+            if abs(total - 100) > 0.01:
+                ctx.msg(ln, 'error', 'The weather chances add up to %g, not 100.' % total, t[2])
     if '*' in f['args']:
         if f['name'].lower() == 'messagebox' and (not args or args[0][0] != 'str'):
             ctx.msg(ln, 'error', 'MessageBox needs the text in quotes: MessageBox "Hello"', t[2])
@@ -490,9 +566,7 @@ def _expr(ctx, ln, toks, i=0):
             i += 1
             continue
         if t[0] in ('word', 'str') and i + 2 < len(toks) and toks[i + 1][1] == '.':
-            owner = _unq(t)     # someone.variable or script.variable
-            if not ctx.exists(owner) and not ctx.db.by_key.get(('SCPT', owner.lower())):
-                ctx.msg(ln, 'warning', 'Nothing called "%s" (before the dot) exists.' % owner, t[2])
+            _owner_var(ctx, ln, t, toks[i + 2])     # someone.variable or script.variable
             i += 3
             continue
         if t[0] == 'num' or t[0] == 'str':
@@ -535,9 +609,13 @@ def _unwrap_ref_brackets(toks):
     return out
 
 
-def check(db, text, script_id=''):
-    """Check a script. Returns {'messages': [{line, sev, text}], 'locals': [(name, kind)], 'name': begin name}."""
+def check(db, text, script_id='', result=False, known=()):
+    """Check a script. Returns {'messages': [{line, sev, text}], 'locals': [(name, kind)], 'name': begin name}.
+    `result`: a dialogue line's result (check_result), with `known` the speaker's own variable names."""
     ctx = _Ctx(db, script_id)
+    ctx.result = result
+    for k in known:
+        ctx.locals[k] = (k, 'short')
     lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
     begin_name, ended, stack = None, False, []
     first_stmt = True
@@ -581,6 +659,9 @@ def check(db, text, script_id=''):
                 ctx.msg(n, 'error', 'The script ends but "%s" (line %d) is never closed with "%s".' % (stack[-1][0], stack[-1][1], 'endif' if stack[-1][0] == 'if' else 'endwhile'))
             ended = True
             continue
+        if kw in DECL and ctx.result:
+            ctx.msg(n, 'error', 'A line\'s result can\'t declare variables: only the speaker\'s own (in their script) or global ones can be used.')
+            continue
         if kw in DECL:
             if len(toks) < 2 or toks[1][0] not in ('word', 'str'):
                 ctx.msg(n, 'error', '"%s" needs a variable name after it, e.g. "%s doOnce".' % (kw, kw))
@@ -613,9 +694,7 @@ def check(db, text, script_id=''):
                 if name.lower() not in ctx.locals and not ctx.is_global(name):
                     ctx.msg(n, 'error', 'The variable "%s" isn\'t declared. Add "short %s" near the top (or make a global variable).' % (name, name), target[0][2])
             elif len(target) == 3 and target[1][1] in ('.', '->'):
-                owner = _unq(target[0])
-                if not ctx.exists(owner) and not db.by_key.get(('SCPT', owner.lower())):
-                    ctx.msg(n, 'warning', 'Nothing called "%s" (before the dot) exists.' % owner, target[0][2])
+                _owner_var(ctx, n, target[0], target[2])
             else:
                 ctx.msg(n, 'error', 'I can\'t tell which variable to set here.')
             if to + 1 >= len(toks):
@@ -631,6 +710,8 @@ def check(db, text, script_id=''):
                     ctx.msg(n, 'error', '"elseif" can\'t come after "else".')
             else:
                 stack.append((kw, n, False))
+                if len(stack) == MAX_NESTING + 1:
+                    ctx.msg(n, 'error', 'More than %d ifs and whiles inside each other: the game\'s own editor refused this. Split it up.' % MAX_NESTING)
             if len(toks) < 2:
                 ctx.msg(n, 'error', '"%s" needs something to test, e.g. %s ( doOnce == 0 )' % (kw, kw))
             else:
@@ -686,6 +767,25 @@ def check(db, text, script_id=''):
     ctx.msgs.sort(key=lambda m: (m['line'], {'error': 0, 'warning': 1, 'info': 2}[m['sev']]))
     return {'messages': ctx.msgs, 'locals': ctx.order, 'name': begin_name,
             'errors': sum(1 for m in ctx.msgs if m['sev'] == 'error')}
+
+
+def check_result(db, text, speaker=''):
+    """Check a dialogue line's result script, as the old editor did before it saved one: the commands, the IDs, the
+    ifs and endifs; no declarations; the speaker's own variables (their script's) known. Line numbers are the result's."""
+    body = (text or '').replace('\r\n', '\n').replace('\r', '\n')
+    if not body.strip():
+        return {'messages': [], 'errors': 0}
+    ctx_names = script_locals(db, speaker) if speaker else None
+    wrapped = 'begin _result_\n' + body + '\nend\n'
+    r = check(db, wrapped, '_result_', result=True, known=ctx_names or set())
+    n = body.count('\n') + 1
+    msgs = []
+    for m in r['messages']:
+        ln = m['line'] - 1
+        if ln < 1 or ln > n:
+            continue
+        msgs.append(dict(m, line=ln))
+    return {'messages': msgs, 'errors': sum(1 for m in msgs if m['sev'] == 'error')}
 
 
 # ------------------------------------------------------------------ reading and saving scripts

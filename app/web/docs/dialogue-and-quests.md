@@ -44,6 +44,18 @@ Each line has its text, and:
 
 On the map, a line marked as always beaten by a line above it is one they'll never say.
 
+More on a line:
+- **Only certain people…** also has the speaker's **rank** in their faction, the **player's faction** and the
+  **player's rank**. A **voice file** under the text is spoken with the line (Voice lines need one).
+- **Then do** is checked as you type, as the game's own editor checks a result: unknown commands and IDs, ifs without
+  endifs, a variable declared in it (a result can only use the speaker's own variables or globals), Journal inside an
+  if. Saving with a problem asks first.
+- **⧉ Copy** on any line makes a new one like it, just above. **👥 Shared by** lists everyone the line's speaker tests
+  fit.
+- A topic's **⋯** takes all your mod's lines out of it, or deletes every line of it in your mod, as one Undo.
+- **+ New topic** makes a topic, a Voice topic, a greeting or a persuasion topic. The list on the left has **Voice** and
+  **Persuasion** too.
+
 ## Quests
 
 **+ New quest**: an ID, a title, and numbered **journal stages** (10, 20 … 100), each with the journal text; one is

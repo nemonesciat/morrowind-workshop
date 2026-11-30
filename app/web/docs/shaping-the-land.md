@@ -82,6 +82,9 @@ its usual tint, and **Hollows** darkens the hollows and lightens the crests. **A
 - **Your own brush as grass:** tick **Paint as grass (groundcover)** on one of your brushes to paint it into the
   grass file instead of the mod. It suits small plants and tufts, since groundcover can't be touched or picked.
 
+**Falloff** sets how much of the brush fades towards its edge: 100% is soft all the way in, 0% a hard edge at full
+strength.
+
 ## Land shaping: how it works
 
 Land shaping changes many cells at once. It's on the World map's **Land** panel, on the flat map (not in 3D), and

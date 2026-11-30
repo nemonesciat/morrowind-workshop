@@ -165,8 +165,13 @@ function owRecHtml(){
   if (!d) return h + '<div class="msg">No record for this object in your load order.</div>';
   if (d.error) return h + `<div class="msg err">${esc(d.error)}</div>`;
   const flags = [];
-  if (d.persistent) flags.push('<span class="flag p">Persistent</span>');
-  if (d.blocked) flags.push('<span class="flag p">Blocked</span>');
+  if (d.can_edit && d.winner && d.i != null)
+    flags.push(`<label class="msg" title="Its placed copies stay loaded, so a script can name one by its ID (the game's own persistent things: people, doors with scripts)"><input type="checkbox" data-owflag="persistent" ${d.persistent ? 'checked' : ''}> References persist</label>`,
+      `<label class="msg" title="Kept as it is by tools that merge or clean plugins"><input type="checkbox" data-owflag="blocked" ${d.blocked ? 'checked' : ''}> Blocked</label>`);
+  else {
+    if (d.persistent) flags.push('<span class="flag p">Persistent</span>');
+    if (d.blocked) flags.push('<span class="flag p">Blocked</span>');
+  }
   if (d.deleted) flags.push('<span class="flag">Deleted by this plugin</span>');
   if (d.mine) flags.push(`<span class="mine-tag">✎ ${d.created ? 'Created' : 'Changed'} in your mod</span>`);
   if (flags.length) h += `<div class="flags" style="margin-bottom:8px">${flags.join('')}</div>`;
@@ -291,6 +296,14 @@ function owDraw(){
   }
   owContDraw();
   owDrawRef(false);
+  rec.querySelectorAll('[data-owflag]').forEach(cb => cb.onchange = async () => {
+    if (!await needProject()){ cb.checked = !cb.checked; return; }
+    try {
+      const i = (await post('/api/record/flags', {i: OW.rec.i, [cb.dataset.owflag]: cb.checked})).i;
+      OW.rec = await api('/api/record?i=' + i); owDraw(); afterChange();
+      toast(cb.dataset.owflag === 'persistent' ? (cb.checked ? 'Its references persist now.' : 'Its references no longer persist.') : (cb.checked ? 'Blocked.' : 'Not blocked.'));
+    } catch (e){ cb.checked = !cb.checked; toast(e.message, true); }
+  });
 }
 // the placed-object side (on its own after an ownership pick or a door change, keeping what's typed in
 // the spot boxes, so neither side's edits are lost)

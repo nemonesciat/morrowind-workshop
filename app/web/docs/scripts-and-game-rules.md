@@ -16,6 +16,11 @@ The **Scripts** page: **+ New script**, **Open a script** (search any, e.g. Loca
 Attach a script to an object, a person or a creature from its editor (the **Script** box), or run it from dialogue
 (a line's result script).
 
+The checker also follows the game's own editor on these: a variable named on someone (`"caius cosades".x`) must be
+in their script; sounds, races and spells are checked by kind; at most 9 ifs and whiles inside each other; at most 9
+texts in quotes after MessageBox or Choice; Journal can't be tested in an if (use GetJournalIndex); ModRegion's
+weather chances must add up to 100.
+
 ## OpenMW Lua scripts
 
 **Lua scripts (OpenMW)** on the Scripts page, with **+ New Lua script**. Lua can do what MWScript can't: new menus,

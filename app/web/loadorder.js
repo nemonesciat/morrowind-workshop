@@ -27,12 +27,14 @@ function loTabs(){
   return `<div class="lobar" style="margin-bottom:6px">
     <button class="btn sm ${LO.tab === 'plugins' ? 'primary' : ''}" data-lotab="plugins" title="The plugins (content= lines in openmw.cfg)">Plugins</button>
     <button class="btn sm ${LO.tab === 'folders' ? 'primary' : ''}" data-lotab="folders" title="The data folders (data= lines): where two have the same file, the lower one's wins">Data folders${DF.flags && DF.flags.length ? ' ⚠' : ''}</button>
+    <button class="btn sm ${LO.tab === 'missing' ? 'primary' : ''}" data-lotab="missing" title="Files your plugins and their meshes name that no data folder or archive has: invisible things, ! markers, blank icons, purple surfaces">Missing files${MF.d && MF.d.counts && (MF.d.counts.records + MF.d.counts.textures) ? ' ⚠' : ''}</button>
     <span style="flex:1"></span>
     <button class="btn sm" id="lo-paste" title="Someone else's openmw.cfg lines, pasted: what's out of order and a list to send back. Nothing of yours changes">Check a pasted list…</button></div>`;
 }
 function loRender(){
   const box = $('#pluginwrap'); if (!box || !LO.info) return;
   if (LO.tab === 'folders') return dfRender();
+  if (LO.tab === 'missing') return mfRender();
   const I = LO.info;
   const probs = {};
   for (const p of LO.problems) (probs[p.plugin.toLowerCase()] = probs[p.plugin.toLowerCase()] || []).push(p.text);
@@ -63,7 +65,8 @@ function loRender(){
       <td>${pi >= 0 && !lua && !LO.dirty ? `<span class="lnk" data-plug="${pi}">${esc(r.name)}</span>` : esc(r.name)}
         ${lua ? ' <span class="chip">Lua scripts</span>' : ''}${r.mine ? ' <span class="chip" style="color:var(--gold2)">your mod</span>' : ''}
         ${(probs[name.toLowerCase()] || []).map(x => `<div class="prob">⚠ ${esc(x)}</div>`).join('')}
-        ${r.masters && r.masters.length ? `<div style="font-size:11.5px;color:var(--faint)">needs: ${r.masters.map(esc).join(', ')}</div>` : ''}</td>
+        ${r.masters && r.masters.length ? `<div style="font-size:11.5px;color:var(--faint)">needs: ${r.masters.map(esc).join(', ')}</div>` : ''}
+        ${r.modified ? `<div style="font-size:11px;color:var(--faint)" title="Made ${new Date(r.created * 1000).toLocaleString()}; file version ${r.version != null ? r.version : '?'}; ${fmtN(r.size)} bytes">changed ${new Date(r.modified * 1000).toLocaleDateString()}${r.version != null ? ` · v${r.version}` : ''}</div>` : ''}</td>
       <td style="color:var(--muted);font-size:12.5px;max-width:380px">${esc(desc).slice(0, 260)}</td>
       <td class="num">${st && !lua ? fmtN(st.new) : ''}</td><td class="num">${st && !lua ? fmtN(st.overrides) : ''}</td>
       <td style="white-space:nowrap"><button class="btn sm" data-lomove="${n},-1" ${n ? '' : 'disabled'} title="Load earlier">↑</button><button class="btn sm" data-lomove="${n},1" ${n < LO.order.length - 1 ? '' : 'disabled'} title="Load later">↓</button>${loMenuBtn(r, pi)}</td></tr>`;
@@ -270,6 +273,67 @@ async function dfSave(){
     toast(`Folder order saved (${r.count}). A backup of the old one was made.` + (r.game_running ? ' The game that is running now keeps the old order until it restarts.' : ''));
     dfLoad();
   } catch (e){ toast(e.message, true); }
+}
+// ---------- missing files (missingfiles.py): what plugins and meshes name that no folder or archive has ----------
+const MF = {d: null, busy: false, t: null};
+async function mfLoad(again){
+  clearTimeout(MF.t); MF.busy = true;
+  let r;
+  try { r = await api('/api/loadorder/missing' + (again ? '?again=1' : '')); }
+  catch (e){ MF.busy = false; MF.d = {state: 'error', error: e.message}; mfRender(); return; }
+  if (r.state === 'running'){
+    MF.prog = r;
+    if (LO.tab === 'missing') mfRender();
+    MF.t = setTimeout(() => mfLoad(false), 700);
+    return;
+  }
+  MF.busy = false; MF.d = r; MF.prog = null;
+  if (LO.tab === 'missing') mfRender();
+}
+function mfWhere(r){
+  return r.found_in ? `<div class="msg" style="font-size:11.5px;color:var(--green, #5a5)" title="${esc(r.found_path || '')}">It's in <b>${esc(r.found_in)}</b>, which isn't in your data folders.</div>` : '';
+}
+function mfRender(){
+  const box = $('#pluginwrap'); if (!box) return;
+  let h = `<h1>Load order</h1>
+    <p class="lead">Files your plugins and their meshes name that the game can't find in any data folder or archive.</p>${loTabs()}`;
+  if (!MF.d || MF.busy){
+    if (!MF.busy) mfLoad(false);
+    const p = MF.prog;
+    box.innerHTML = h + `<div class="msg"><span class="spin"></span> Looking through the meshes…${p && p.total ? ` ${fmtN(p.done)} of ${fmtN(p.total)}` : ''}</div>`;
+    loTabsWire(); return;
+  }
+  const D = MF.d;
+  if (D.state === 'error'){ box.innerHTML = h + `<div class="msg err">${esc(D.error || 'It did not work.')}</div>`; loTabsWire(); return; }
+  const recs = D.records.filter(r => !r.official), tex = D.textures.filter(t => !t.official);
+  const offRecs = D.records.filter(r => r.official), offTex = D.textures.filter(t => t.official);
+  h += `<div class="lobar">
+      <button class="btn" id="mf-again" title="Look through the folders and meshes again (after installing or removing a mod)">Look again</button>
+      <span class="msg">${fmtN(D.counts.meshes_looked)} meshes looked through. Your own mod's files are checked in Get ready to share.</span></div>`;
+  h += `<h3 style="margin-top:14px">Files records name <span class="msg">(${fmtN(D.counts.records)})</span></h3>`;
+  if (!recs.length) h += '<div class="msg">None: every mesh, icon, sound and land texture is there.</div>';
+  else {
+    h += `<table class="t lot" id="mf-recs"><tr><th style="width:22%">Plugin</th><th style="width:13%">What</th><th>File</th></tr>`;
+    for (const r of recs) h += `<tr><td>${esc(r.plugin)}</td><td>${esc(r.kind)}</td>
+      <td style="overflow-wrap:anywhere">${esc(r.path)}
+        <div class="msg" style="font-size:11.5px;overflow-wrap:anywhere">Used by ${esc(r.used_by.join(', '))}${r.uses > r.used_by.length ? ` and ${fmtN(r.uses - r.used_by.length)} more` : ''}</div>${mfWhere(r)}</td></tr>`;
+    h += `</table><div class="msg" style="font-size:11.5px">A missing mesh is invisible or a red "!" in the game; a missing icon is a blank square.</div>`;
+  }
+  h += `<h3 style="margin-top:18px">Textures inside meshes <span class="msg">(${fmtN(D.counts.textures)})</span></h3>`;
+  if (!tex.length) h += '<div class="msg">None: every texture the meshes name is there.</div>';
+  else {
+    h += `<table class="t lot" id="mf-tex"><tr><th>Texture</th><th style="width:10%;text-align:right">Meshes</th></tr>`;
+    for (const t of tex) h += `<tr><td style="overflow-wrap:anywhere">${esc(t.path)}
+        <div class="msg" style="font-size:11.5px;overflow-wrap:anywhere">In a mesh from ${esc(t.from.join(', '))}${t.plugins.length ? `, used by ${esc(t.plugins.join(', '))}` : ''}</div>${mfWhere(t)}</td>
+      <td class="num" title="${esc(t.meshes.join(String.fromCharCode(10)))}">${fmtN(t.mesh_count)}</td></tr>`;
+    h += `</table><div class="msg" style="font-size:11.5px">These show purple (or black) in the game. Hover a count for the meshes.</div>`;
+  }
+  if (offRecs.length || offTex.length) h += `<details style="margin-top:10px"><summary class="msg">The game's own, harmless: ${offRecs.length + offTex.length}</summary>
+    ${offRecs.map(r => `<div class="msg" style="font-size:11.5px">${esc(r.plugin)}: ${esc(r.path)}</div>`).join('')}
+    ${offTex.map(t => `<div class="msg" style="font-size:11.5px">${esc(t.path)}</div>`).join('')}</details>`;
+  box.innerHTML = h;
+  loTabsWire();
+  $('#mf-again').onclick = () => { MF.d = null; mfLoad(true); mfRender(); };
 }
 function loTabsWire(){
   document.querySelectorAll('[data-lotab]').forEach(b => b.onclick = () => { LO.tab = b.dataset.lotab; loRender(); });

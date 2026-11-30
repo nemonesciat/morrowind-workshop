@@ -1241,7 +1241,8 @@ function v3StrokeAt(at, e){
   }
   const R = B.size, k = B.strength / 10, tool = B.tool === 'raise' && e.ctrlKey ? 'lower' : B.tool === 'lower' && e.ctrlKey ? 'raise' : B.tool;
   const touched = new Set();
-  const fall = d => { const t = Math.max(0, 1 - d / R); return t * t * (3 - 2 * t); };
+  const soft = Math.max(0, Math.min(100, B.falloff == null ? 100 : B.falloff)) / 100, inner = R * (1 - soft);
+  const fall = d => { if (d <= inner) return 1; const t = Math.max(0, 1 - (d - inner) / Math.max(1, R - inner)); return t * t * (3 - 2 * t); };
   for (const [ck, c] of Object.entries(V3.lands)){
     if (!c.L) continue;
     const ox = c.gx * CELL, oy = c.gy * CELL;
@@ -1621,6 +1622,7 @@ async function v3LandPanel(){
     <div class="v3lrow">${V3_LANDTOOLS.map(([k, l, t]) => `<button class="btn sm ${B.tool === k ? 'primary' : ''}" data-lt="${k}" title="${t}">${l}</button>`).join('')}</div>
     <label class="v3lrow" title="How far the brush reaches, in game units: the land has a point every 128, so 64 moves just the one under it. [ and ] change it">Size <input type="range" id="v3lsize" min="0" max="1000" value="${v3SizePos(B.size)}"><input class="inp v3lnum" id="v3lsizen" type="number" min="${V3_BRUSH[0]}" max="${V3_BRUSH[1]}" step="16" value="${B.size}"></label>
     <label class="v3lrow" style="display:${B.tool === 'scatter' || B.tool === 'ramp' ? 'none' : ''}">Strength <input type="range" id="v3lstr" min="1" max="10" value="${B.strength}"><span>${B.strength}</span></label>
+    <label class="v3lrow" style="display:${['raise', 'lower', 'flatten', 'smooth', 'tint'].includes(B.tool) ? '' : 'none'}" title="How much of the brush fades towards its edge: 100% soft all the way in, 0% a hard edge">Falloff <input type="range" id="v3lfall" min="0" max="100" step="5" value="${B.falloff == null ? 100 : B.falloff}"><span>${B.falloff == null ? 100 : B.falloff}%</span></label>
     <label class="v3lrow" style="display:${B.tool === 'flatten' ? '' : 'none'}" title="Level the ground onto a slope instead of one height. Click one end of the slope on the ground, then the other, then drag to paint. The slope rises evenly between the two ends, is level from side to side and level past each end. Esc sets another"><input type="checkbox" id="v3lslope" ${B.slope ? 'checked' : ''}> Slope</label>
     <label class="v3lrow" title="Things standing on the ground move up and down with it"><input type="checkbox" id="v3lfollow" ${B.follow !== false ? 'checked' : ''}> Objects follow the ground</label>
     <div id="v3ltex" style="display:${B.tool === 'paint' ? 'block' : 'none'}">
@@ -1663,6 +1665,7 @@ async function v3LandPanel(){
   $('#v3lsize').oninput = e => { B.size = v3PosSize(+e.target.value); $('#v3lsizen').value = B.size; v3LandSave(); };
   $('#v3lsizen').onchange = e => { B.size = v3BrushClamp(+e.target.value || B.size); e.target.value = B.size; $('#v3lsize').value = v3SizePos(B.size); v3LandSave(); };
   $('#v3lstr').oninput = e => { B.strength = +e.target.value; e.target.nextElementSibling.textContent = B.strength; v3LandSave(); };
+  $('#v3lfall').oninput = e => { B.falloff = +e.target.value; e.target.nextElementSibling.textContent = B.falloff + '%'; v3LandSave(); };
   $('#v3lfollow').onchange = e => { B.follow = e.target.checked; v3LandSave(); };
   $('#v3lslope').onchange = e => { B.slope = e.target.checked; v3LandSave(); if (!B.slope) v3SlopeClear(); v3LandPanel(); };
   if (B.tool === 'paint'){
@@ -2136,6 +2139,25 @@ function v3CamCell(){
 }
 // (outdoors, the wheel and the move keys go faster the higher the camera is over the ground or water: as near
 // the ground as ever, but a big land like the whole of Tamriel is crossed from up high; a tester, 2026-11-26)
+// how fast the camera moves and turns, and how far a wheel step turns what's being placed (Settings › Mouse in the 3D view)
+const V3_SPEED_DEF = {move: 1, look: 1, turn: 1};
+function v3Speed(k){
+  if (!V3.speedSet){ try { V3.speedSet = Object.assign({}, V3_SPEED_DEF, JSON.parse(localStorage.getItem('ws-3dspeed') || '{}')); } catch (e){ V3.speedSet = Object.assign({}, V3_SPEED_DEF); } }
+  const v = +V3.speedSet[k]; return v > 0 ? v : 1;
+}
+function v3SpeedSet(k, val){
+  v3Speed(k); V3.speedSet[k] = val;
+  try { localStorage.setItem('ws-3dspeed', JSON.stringify(V3.speedSet)); } catch (e){}
+}
+function v3SpeedHtml(){
+  const row = (k, label, tip) => `<label class="setrow" title="${tip}"><span>${label}</span><span style="display:flex;gap:8px;align-items:center"><input type="range" min="0.25" max="3" step="0.25" value="${v3Speed(k)}" data-v3speed="${k}"><b>${v3Speed(k)}×</b></span></label>`;
+  return row('move', 'Camera moves', 'How fast the movement keys fly the camera') + row('look', 'Camera turns', 'How far the camera turns for a move of the mouse')
+    + row('turn', 'Things turn', 'How far the wheel turns something being placed, a step at a time');
+}
+document.addEventListener('input', e => {
+  const s = e.target.closest && e.target.closest('[data-v3speed]'); if (!s) return;
+  v3SpeedSet(s.dataset.v3speed, +s.value); const b = s.nextElementSibling; if (b) b.textContent = s.value + '×';
+});
 function v3HighBoost(){
   if (!W.ext || !V3.pos) return 1;
   const g = v3GroundAt(V3.pos.x, V3.pos.y), h = V3.pos.z - Math.max(0, g == null ? 0 : g);
@@ -2309,7 +2331,8 @@ function v3Bind(el){
     if (drag.b === 2 || (drag.b === 0 && drag.alt && !drag.pivot)){
       if (!drag.moved) return;
       v3Unsnap();
-      V3.yaw = drag.yaw + dx * 0.005; V3.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch - dy * 0.005));
+      const ls = 0.005 * v3Speed('look');
+      V3.yaw = drag.yaw + dx * ls; V3.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch - dy * ls));
     } else if (drag.b === 0 && drag.pivot){
       // Alt + drag: circle around the selected object
       v3Unsnap();
@@ -2371,7 +2394,7 @@ function v3Bind(el){
     if ((W.mode === 'place' || W.mode === 'group') && V3.ghost){
       if (typeof stampWheel === 'function' && stampWheel(e)) return;      // (X/Y + wheel tilts, Alt + wheel sizes: stamp.js)
       // placing: the wheel turns the preview (Shift: fine steps)
-      const G = V3.ghost, step = (e.shiftKey ? 1 : 15) * Math.PI / 180;
+      const G = V3.ghost, step = (e.shiftKey ? 1 : 15) * v3Speed('turn') * Math.PI / 180;
       G.yaw = ((G.yaw + (e.deltaY < 0 ? step : -step)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
       G.g.rotation.set(0, 0, -G.yaw);
       if (W.mode === 'group'){ W.groupPlace.yaw = G.yaw; groupHint(); } else v3PlaceHint();
@@ -3288,6 +3311,8 @@ function v3Tools(){
             <label class="${W.ext ? '' : 'off'}"><input type="checkbox" data-v3v="water" ${V3.view.water !== false ? 'checked' : ''} ${W.ext ? '' : 'disabled'}> Water</label>
             <label title="Game lighting, or bright, even light"><input type="checkbox" data-v3l ${v3LightMode() === 'game' ? 'checked' : ''}> Game lighting</label>
             <label title="Show the triangles"><input type="checkbox" data-v3v="wire" ${V3.view.wire ? 'checked' : ''}> Wireframe</label>
+            <label title="A box round each thing: the space it takes, as collision boxes show it"><input type="checkbox" data-v3v="boxes" ${V3.view.boxes ? 'checked' : ''}> Boxes</label>
+            <label title="How far each light reaches: a ring at its radius"><input type="checkbox" data-v3v="lightr" ${V3.view.lightr ? 'checked' : ''}> Light reach</label>
             <label title="Textures at their full size. Off: at most 512 pixels, much quicker with a texture pack"><input type="checkbox" data-v3v="sharp" ${V3.view.sharp ? 'checked' : ''}> Sharp textures</label>
             <label title="Where one cell ends and the next begins" class="${W.ext ? '' : 'off'}"><input type="checkbox" data-v3v="cells" ${V3.view.cells ? 'checked' : ''} ${W.ext ? '' : 'disabled'}> Cell borders</label></div>
           <label class="v3slide ${W.ext ? '' : 'off'}" title="How many cells load round you; further is slower">View distance <b id="v3distv">${V3_DISTS[v3Dist()]}</b>
@@ -3367,9 +3392,33 @@ function v3ApplyView(){
   if (V3.grassGroup) V3.grassGroup.traverse(setWire);
   for (const m of Object.values(V3.mats)) m.wireframe = wire;          // (things not built yet)
   V3.wireFor = wire + '|' + V3.objs.size;
+  v3Overlays();
   V3.ground.visible = !W.ext || V3.view.ground !== false;
   if (V3.water) V3.water.visible = v3WaterLevel() != null && V3.view.water !== false;
   if (V3.gridGroup) V3.gridGroup.visible = false;                    // (placed again by v3GridTick)
+}
+// boxes round things and rings at lights' reach (View › Boxes, Light reach): made again as things come and go
+function v3Overlays(){
+  const T = THREE, want = !!V3.view.boxes, lr = !!V3.view.lightr;
+  const sig = want + '|' + lr + '|' + V3.objs.size + '|' + (W.key || '');
+  if (V3.ovFor === sig) return;
+  V3.ovFor = sig;
+  if (V3.ovGroup){ V3.ovGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); V3.scene.remove(V3.ovGroup); V3.ovGroup = null; }
+  if (!want && !lr) return;
+  const g = V3.ovGroup = new T.Group(); V3.scene.add(g);
+  for (const o of V3.objs.values()){
+    if (!o.g) continue;
+    if (want){ const b = new T.BoxHelper(o.g, 0x66ccff); b.material.transparent = true; b.material.opacity = 0.55; b.material.depthTest = false; b.renderOrder = 6; g.add(b); }
+    const L = lr && o.r && o.r.light;
+    if (L && L[3] > 0){
+      const pts = []; for (let i = 0; i <= 48; i++){ const a = i / 48 * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a) * L[3], Math.sin(a) * L[3], 0)); }
+      const col = new T.Color(L[0] / 255, L[1] / 255, L[2] / 255);
+      for (const rot of [[0, 0, 0], [Math.PI / 2, 0, 0], [0, Math.PI / 2, 0]]){
+        const ring = new T.LineLoop(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({color: col, transparent: true, opacity: 0.7, depthTest: false}));
+        ring.rotation.set(...rot); ring.position.copy(o.g.position); ring.renderOrder = 6; g.add(ring);
+      }
+    }
+  }
 }
 // lines that ignore depth so they can be seen through the ground and floors, faintly
 function v3GridLines(size, div, color, opacity){
@@ -3624,7 +3673,7 @@ function v3Loop(){
     for (const k of 'wasdqe') if (V3.keys[k] && V3.keyAt && V3.lastKey === k && now_ - (V3.keyAt[k] || 0) > 700) V3.keys[k] = false;
     if (V3.sprint && !V3.keys[V3.sprint]) V3.sprint = false;
     // (a double-tapped move key: three times as fast, every direction alike, until that key is let go)
-    const sp = (V3.keys.shift ? 2600 : 700) * (V3.sprint ? 3 : 1) * v3HighBoost() * dt, d = v3Dir(), flat = new THREE.Vector3(d.x, d.y, 0).normalize(),
+    const sp = (V3.keys.shift ? 2600 : 700) * (V3.sprint ? 3 : 1) * v3HighBoost() * v3Speed('move') * dt, d = v3Dir(), flat = new THREE.Vector3(d.x, d.y, 0).normalize(),
           right = new THREE.Vector3(flat.y, -flat.x, 0);
     if (V3.keys.w) V3.pos.addScaledVector(d, sp);
     if (V3.keys.s) V3.pos.addScaledVector(d, -sp);
@@ -3644,6 +3693,7 @@ function v3Loop(){
     v3GridTick(t);
     // things built since wireframe was switched on follow it
     if (V3.view.wire && V3.wireFor !== true + '|' + V3.objs.size && t - (V3.wireT || 0) > 1000){ V3.wireT = t; v3ApplyView(); }
+    if ((V3.view.boxes || V3.view.lightr || V3.ovGroup) && t - (V3.ovT || 0) > 1000){ V3.ovT = t; v3Overlays(); }
     v3LightsTick(t);
     v3WeatherTick(dt, t);
     if (typeof pe3DTick === 'function'){ pe3DTick(); v3Paths(); }

@@ -124,9 +124,24 @@ lines). Where two folders have the same file, the lower one's is used; **Same fi
 folder wins over which. A patch folder listed above the mod it patches is marked ⚠: its files lose, so it does
 nothing. **Sort** moves each such patch to just under its mod. The game's own folders stay first.
 
+**Missing files** (beside **Data folders**) lists what the plugins name that no data folder or archive has: meshes
+(invisible things, or a red "!"), icons (blank squares), sounds and land textures, and the textures named inside
+meshes (purple surfaces). Where a missing file is in a folder that isn't in your data folders, such as an option
+folder left out or a mod unpacked one folder too deep, it says which. The game's own few are listed apart, as they're
+harmless. Your own mod's files are checked in **Get ready to share**.
+
 **Check a pasted list…** reads someone else's content= and data= lines, pasted from a chat. It names masters out of
 order, plugins listed twice and patch folders above their mod, and gives the lines back in order, ready to copy.
 Nothing of yours changes.
+
+**World tests**, on the Health check page, test your mod or the whole load order the way the game's own editor's
+World Testing did: doors that lead nowhere, interiors with no door out, seams in the land, meshes that won't load,
+topics two plugins give different kinds, places where people walk with no path grid, plugins made against another
+version of a master, and IDs used twice. Click a place to go there.
+
+The File menu also has **Records as text…** (one kind of record as a table for a spreadsheet or a translator, read
+back as one Undo) and **Merge several plugins…**. The Load order page shows when each plugin was last changed and its
+file version.
 
 ## Build together
 

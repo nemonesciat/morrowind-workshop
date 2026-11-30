@@ -30,6 +30,9 @@ name shown as you walk in. The land shaping tools also learn each region's chara
 | Background sounds | Each plays now and then outdoors in the region; the number is its chance. Up to 32. **▶** listens. |
 | 🖌 Paint cells on the World map | Opens the map painting this region. |
 
+An outdoor cell's **This cell** settings, under its region, have **No sleeping here** and its own colour on the
+game's map.
+
 ## Previewing the sky
 
 In 3D outdoors, the game's own sky is drawn: clouds, sun, moons and stars (**👁 View ▾ → Sky** turns it off).

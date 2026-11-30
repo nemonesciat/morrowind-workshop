@@ -1277,6 +1277,32 @@ def edit_record(db, i, changes):
     return db.overlay[(tag, key)]
 
 
+def set_flags(db, i, persistent=None, blocked=None):
+    """A record's References Persist (0x400: its placed copies stay loaded, so scripts can name them by ID) and Blocked
+    (0x2000: kept as it is by tools that merge plugins) flags, as the old editor's ticks set them. One Undo."""
+    _require_project(db)
+    r = db.recs[i]
+    tag, key, flags = r[0], r[7], r[6]
+    if tag in ('CELL', 'LAND', 'PGRD', 'INFO', 'DIAL'):
+        raise EditError('This kind of record has no such flags here.')
+    _t, _f, data = db.files[r[3]].record_at(r[4])
+    new = flags
+    if persistent is not None:
+        new = (new | 0x400) if persistent else (new & ~0x400)
+    if blocked is not None:
+        new = (new | 0x2000) if blocked else (new & ~0x2000)
+    if new == flags:
+        return db.overlay.get((tag, key), i)
+    db.project.set_record(tag, key, new & ~0x20, bytes(data))
+    what = []
+    if (new ^ flags) & 0x400:
+        what.append('references persist' if new & 0x400 else 'references no longer persist')
+    if (new ^ flags) & 0x2000:
+        what.append('blocked' if new & 0x2000 else 'not blocked')
+    commit(db, '%s "%s": %s' % (tag, r[2] or r[1], ', '.join(what)))
+    return db.overlay[(tag, key)]
+
+
 def duplicate_record(db, i, new_id):
     _require_project(db)
     new_id = new_id.strip()

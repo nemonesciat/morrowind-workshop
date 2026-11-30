@@ -64,6 +64,11 @@ the left. Click a result to read it.
   that opens it.
 - **Undo my changes** (or **Delete from my mod**) takes a record back to how the game has it.
 
+**Edit › Find text…** (Ctrl+Shift+F) finds words in every dialogue line and journal entry, their results, every
+script and every book; click a hit to open it. The model and icon pickers search the game's own meshes and icons as
+well as your Library. Settings › Mouse in the 3D view has **Speeds** for the camera and for turning things. The 3D
+view's View menu has **Boxes** (round each thing) and **Light reach** (rings at each light's radius).
+
 ## Panels and layouts
 
 Every page's tools are **panels**.

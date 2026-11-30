@@ -49,6 +49,9 @@ function ieField(f, n){
   if (f.kind === 'str') return cField(f.label, `<input class="inp" data-ief="${n}" value="${esc(v)}" ${f.label === 'Name' ? 'maxlength="31"' : ''}>`);
   return cField(f.label, `<input class="inp num" type="number" step="${f.float ? 'any' : '1'}" data-ief="${n}" value="${f.float ? Math.round(v * 1000) / 1000 : v}">`);
 }
+const IE_PARTS = ['Head', 'Hair', 'Neck', 'Chest', 'Groin', 'Skirt', 'Right hand', 'Left hand', 'Right wrist', 'Left wrist', 'Shield',
+  'Right forearm', 'Left forearm', 'Right upper arm', 'Left upper arm', 'Right foot', 'Left foot', 'Right ankle', 'Left ankle',
+  'Right knee', 'Left knee', 'Right leg', 'Left leg', 'Right pauldron', 'Left pauldron', 'Weapon', 'Tail'];
 function ieRender(){
   const d = IE.data, t = d.tag;
   const strs = d.fields.map((f, n) => [f, n]).filter(([f]) => f.kind === 'str');
@@ -62,12 +65,21 @@ function ieRender(){
     <textarea class="inp" id="ie-text" rows="10" style="width:100%;font-family:inherit">${esc(d.text || '')}</textarea>
     <div class="msg">The game's book markup works here, e.g. &lt;BR&gt; for a new line and &lt;DIV ALIGN="CENTER"&gt; to centre text.</div></div>`;
   if (t === 'ALCH') body += `<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Effects when drunk</h3><div id="ie-effects"></div></div>`;
+  if ((t === 'ARMO' || t === 'CLOT') && d.parts) body += `<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Where it's worn</h3>
+    <div class="msg" style="margin-bottom:6px">Each place on the body it covers, and the body part that shows there on men and on women (empty: the men's shows on women too).</div>
+    ${d.parts.map((p, n) => `<div class="crow" data-iep="${n}"><select class="inp" data-iepf="part" style="max-width:150px">${IE_PARTS.map((l, i) => `<option value="${i}" ${i === p.part ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="dd" style="flex:1"><input class="inp" id="iep-m${n}" data-iepf="male" value="${esc(p.male)}" placeholder="Men's body part" autocomplete="off"><div class="ddlist" id="iep-m${n}-l"></div></div>
+      <div class="dd" style="flex:1"><input class="inp" id="iep-f${n}" data-iepf="female" value="${esc(p.female)}" placeholder="Women's (optional)" autocomplete="off"><div class="ddlist" id="iep-f${n}-l"></div></div>
+      <button class="btn sm danger" data-iepdel="${n}">✕</button></div>`).join('') || '<div class="msg">Worn nowhere: it shows on no one.</div>'}
+    <div class="actions"><button class="btn sm" id="iep-add">+ A place on the body</button></div></div>`;
   if (t === 'SPEL'){
     const s = d.spell;
     body += `<div class="card" style="margin-top:14px"><h3 style="margin-top:0">The spell</h3>
       <div class="crow">${cField('Kind', `<select class="inp" id="ie-stype">${IE_SPELL.map((x, i) => `<option value="${i}" ${i === s.type ? 'selected' : ''}>${x}</option>`).join('')}</select>`, 'Abilities, diseases and curses are always on; powers work once a day.')}
         ${cField('Magicka cost', `<input class="inp num" type="number" id="ie-scost" value="${s.cost}" ${s.auto ? 'disabled' : ''}>`)}</div>
       <label class="msg plrow"><input type="checkbox" id="ie-sauto" ${s.auto ? 'checked' : ''}> Work the cost out from the effects (<span id="ie-scalc">${d.cost_now || '…'}</span> magicka)</label>
+      <div class="actions"><select class="inp" id="ie-toench-kind" style="width:auto"><option value="2">When used</option><option value="1">On strike</option><option value="0">Cast once</option><option value="3">Constant</option></select>
+        <button class="btn sm" id="ie-toench" title="A new enchantment with these effects, to put on an item">Copy to an enchantment</button></div>
       <h3>Effects</h3><div id="ie-effects"></div></div>`;
   }
   if (t === 'ENCH') body += ieEnchHtml(d, true);
@@ -118,6 +130,15 @@ function ieBind(){
   box.querySelectorAll('[data-iebit]').forEach(el => el.onchange = () => {
     const f = d.fields[+el.dataset.iebit], bit = +el.dataset.bit; f.value = el.checked ? (+f.value | bit) : (+f.value & ~bit); ieDirty();
   });
+  if (d.parts){
+    box.querySelectorAll('[data-iep]').forEach(row => {
+      const n = +row.dataset.iep, p = d.parts[n];
+      row.querySelectorAll('[data-iepf]').forEach(el => el.addEventListener('change', () => { p[el.dataset.iepf] = el.dataset.iepf === 'part' ? +el.value : el.value.trim(); ieDirty(); }));
+      for (const [id, f] of [['iep-m' + n, 'male'], ['iep-f' + n, 'female']]) ddSearch(id, 'BODY', r => { p[f] = r.id; $('#' + id).value = r.id; ieDirty(); });
+    });
+    box.querySelectorAll('[data-iepdel]').forEach(b => b.onclick = () => { d.parts.splice(+b.dataset.iepdel, 1); ieDirty(); ieRender(); });
+    const add = $('#iep-add'); if (add) add.onclick = () => { d.parts.push({part: 3, male: '', female: ''}); ieDirty(); ieRender(); };
+  }
   if ($('#ie-script')){
     ddSearch('ie-script', 'SCPT', r => { d.script = r.id; $('#ie-script').value = r.id; ieDirty(); });
     $('#ie-script').addEventListener('change', () => { d.script = $('#ie-script').value.trim(); ieDirty(); });
@@ -129,6 +150,11 @@ function ieBind(){
   if (d.tag === 'SPEL'){
     $('#ie-stype').onchange = () => { d.spell.type = +$('#ie-stype').value; ieDirty(); };
     $('#ie-scost').oninput = () => { d.spell.cost = +$('#ie-scost').value; ieDirty(); };
+    $('#ie-toench').onclick = async () => {
+      if (!await needProject()) return;
+      try { const r = await post('/api/item/toench', {id: d.id, type: +$('#ie-toench-kind').value}); toast(`Made the enchantment ${r.id}. Put it on an item in that item's editor.`); afterChange(); }
+      catch (e){ toast(e.message, true); }
+    };
     $('#ie-sauto').onchange = () => { d.spell.auto = $('#ie-sauto').checked; $('#ie-scost').disabled = d.spell.auto; ieCost(); ieDirty(); };
   }
   const e = d.tag === 'ENCH' ? d : d.enchant;

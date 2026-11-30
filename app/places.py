@@ -68,6 +68,8 @@ def read(db, key):
             o['water_height'] = float(struct.unpack_from('<i', d)[0])
         elif t == 'RGNN':
             o['region'] = zstr(d)
+        elif t == 'NAM5' and len(d) >= 3:
+            o['map_colour'] = list(d[0:3])
     o['mine'] = bool(db.project and (__import__('project').peek(db.project.cells, key) or {}).get('props'))
     return o
 
@@ -77,10 +79,43 @@ def _col(v):
     return bytes(max(0, min(255, int(round(float(x))))) for x in v) + b'\0'
 
 
+def save_exterior(db, key, o):
+    """An outdoor cell's own two settings, as the old editor's cell dialog has them: no sleeping here (the DATA flag)
+    and the colour its region shows on the game's map (NAM5)."""
+    _require_project(db)
+    if not key.startswith('#'):
+        raise EditError('That is an interior: its settings are under Lighting & settings.')
+    c, _refs = editing._cell(db, key)
+    hdr = [(t, unb64(d)) for t, d in c['header']]
+    out, seen = [], set()
+    col = o.get('map_colour')
+    for t, d in hdr:
+        if t == 'DATA' and len(d) >= 4:
+            f = struct.unpack_from('<i', d)[0]
+            f = (f & ~F_NOSLEEP) | (F_NOSLEEP if o.get('no_sleep') else 0)
+            d = struct.pack('<i', f) + bytes(d[4:])
+        elif t == 'NAM5':
+            if not col:
+                continue
+            d = _col(col)
+        out.append((t, d))
+        seen.add(t)
+    if col and 'NAM5' not in seen:
+        at = next((n + 1 for n, (t, _d) in enumerate(out) if t == 'RGNN'), None)
+        if at is None:
+            at = next((n + 1 for n, (t, _d) in enumerate(out) if t == 'DATA'), len(out))
+        out.insert(at, ('NAM5', _col(col)))
+    c['header'] = [[t, b64(d)] for t, d in out]
+    c['props'] = True
+    db.sync_project()
+    commit(db, 'Changed the settings of outdoor cell %s' % key[1:])
+    return read(db, key)
+
+
 def save(db, key, o):
     _require_project(db)
     if key.startswith('#'):
-        raise EditError('Outdoor places get their light from the weather and time of day. (Regions and weather come later.)')
+        return save_exterior(db, key, o)
     c, _refs = editing._cell(db, key)
     hdr = [(t, unb64(d)) for t, d in c['header']]
     out, seen = [], set()

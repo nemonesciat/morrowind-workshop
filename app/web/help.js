@@ -54,6 +54,8 @@ topMenu('#editbtn', 'editmenu', () => {
     '-',
     {label: 'Commands…', key: topMenuKey('palette'), run: () => cfPalette()},
     {label: 'Search', key: '/', run: () => { const q = $('#q'); if (q) q.focus(); }},
+    {label: 'Find text…', key: topMenuKey('findtext'), tip: 'Words in dialogue, results, scripts and books', run: () => ftOpen()},
+    {label: 'Find next', key: topMenuKey('findnext'), tip: 'The next placed one like the selected thing', run: () => findStep(1)},
     {label: 'Keyboard shortcuts…', key: topMenuKey('keys'), run: () => cfKeysModal()}];
 });
 topMenu('#viewbtn', 'viewmenu', () => {
@@ -647,7 +649,8 @@ async function renderSettings(){
     <div class="actions"><button class="btn sm" data-open="backups">Open the backups folder</button></div></section>
 
   <section class="card setsec"><h3>Mouse in the 3D view</h3>
-    ${typeof cfMousePicker === 'function' ? cfMousePicker() : ''}<p class="msg" style="margin-top:6px">Hover one to see what it does. You can change it any time.</p></section>
+    ${typeof cfMousePicker === 'function' ? cfMousePicker() : ''}<p class="msg" style="margin-top:6px">Hover one to see what it does. You can change it any time.</p>
+    ${typeof v3SpeedHtml === 'function' ? `<h4 class="aisub">Speeds</h4>${v3SpeedHtml()}` : ''}</section>
 
   <section class="card setsec"><h3>Starting up</h3>
     <div class="setrow"><span title="The logo at the top left goes Home any time">Open on</span><select class="inp" id="st-guide" style="max-width:200px">${[['world', 'World map'], ['home', 'Home'], ['browse', 'Browse']].map(([v, t]) => `<option value="${v}"${homeStartPage() === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div></section>

@@ -74,6 +74,8 @@ async function icPick(kind, opts){
     <div class="msg" style="line-height:1.55">Pick a picture: the Workshop makes ${IC_NOTE[kind]} from it, in the sizes the game wants, and keeps ${kind === 'effect' ? 'them' : 'it'} with your mod.</div>
     <div class="icgrid">${lib.map((i, n) => `<button class="ictile" data-icn="${n}" title="${esc(i.name)}">${/\.(dds|tga)$/i.test(i.file) ? `<img data-swatch="${esc(i.file)}" alt="">` : `<img src="/api/file?path=${encodeURIComponent(i.file)}" alt="">`}<span>${esc(i.name)}</span></button>`).join('')
       || '<div class="msg">Your Library has no pictures yet. Add them on the Library page (drop them there), or pick a file from your PC below.</div>'}</div>
+    ${kind === 'item' ? `<details id="ic-gamewrap" style="margin-top:8px"><summary class="msg" style="cursor:pointer">Or one of the game's own icons, as it is</summary>
+      <input class="inp" id="ic-gq" placeholder="Search the icons (e.g. ring, potion, w\\iron)" style="margin-top:6px" autocomplete="off"><div class="icgrid" id="ic-game"></div></details>` : ''}
     <label class="msg" style="display:block;margin-top:8px">Or a picture from your PC (.png, .jpg, .dds, .tga, .webp, .bmp): <input type="file" id="ic-file" accept=".png,.jpg,.jpeg,.dds,.tga,.webp,.gif,.bmp,image/*"></label>
     <div id="ic-prev" style="display:none;margin-top:10px">
       <div class="icrow"><div id="ic-imgs" class="icimgs"></div>
@@ -118,6 +120,19 @@ async function icPick(kind, opts){
   $('#ic-file').onchange = e => { const f = e.target.files[0]; if (f){ bg.querySelectorAll('.ictile').forEach(x => x.classList.remove('on')); use({url: URL.createObjectURL(f), name: f.name}, f.name); } };
   bg.querySelectorAll('[name=ic-mode]').forEach(r => r.onchange = draw);
   $('#ic-no').onclick = () => bg.remove();
+  const gq = $('#ic-gq');
+  if (gq){
+    let t;
+    const look = async () => {
+      let r; try { r = await api('/api/assets/files?' + new URLSearchParams({prefix: 'icons/', q: gq.value, limit: 120})); } catch (e){ return; }
+      const g = $('#ic-game'); if (!g) return;
+      g.innerHTML = r.files.map((f, n) => `<button class="ictile" data-icg="${n}" title="${esc(f.path)}"><img data-swatch="${esc(f.file)}" alt=""><span>${esc(f.path.split(String.fromCharCode(92)).pop())}</span></button>`).join('') || '<div class="msg">None match.</div>';
+      if (typeof v3SwatchScan === 'function') ensureThree().then(() => v3SwatchScan(g)).catch(() => {});
+      g.querySelectorAll('[data-icg]').forEach(b => b.onclick = () => { bg.remove(); if (opts.onDone) opts.onDone(r.files[+b.dataset.icg].path); toast('Icon set: ' + r.files[+b.dataset.icg].path); });
+    };
+    gq.oninput = () => { clearTimeout(t); t = setTimeout(look, 250); };
+    $('#ic-gamewrap').addEventListener('toggle', () => { if ($('#ic-gamewrap').open && !$('#ic-game').children.length) look(); });
+  }
   $('#ic-ok').onclick = async () => {
     if (!made) return;
     const btn = $('#ic-ok'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Making it…';
@@ -132,10 +147,33 @@ async function icPick(kind, opts){
 
 // a model from the Library, for a Model box (its path as the record names it)
 async function icModelPick(onDone){
+  if (document.querySelector('#mp-modal')) return;
   let lib = [];
   try { lib = ((await api('/api/library')).items || []).filter(i => i.type === 'model' && i.ok !== false); } catch (e){}
-  if (!lib.length) return toast('Your Library has no models yet: add some on the Library page first.', true);
-  const items = lib.map(i => ({label: i.name + (i.model ? '  (' + i.model + ')' : ''), act: () => onDone(i.model || (i.file || '').replace(/^meshes\//, '').replace(/\//g, '\\'))}));
-  const b = document.activeElement && document.activeElement.getBoundingClientRect ? document.activeElement.getBoundingClientRect() : {left: 200, bottom: 200};
-  pnlMenu({x: b.left, y: b.bottom + 4}, [{label: 'Your Library\'s models', disabled: true, head: true}, ...items]);
+  const libPath = i => i.model || (i.file || '').replace(/^meshes\//, '').replace(/\//g, String.fromCharCode(92));
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" id="mp-modal" style="width:min(640px,94vw)"><h2>A model</h2>
+    <input class="inp" id="mp-q" placeholder="Search the game's meshes and your Library (e.g. barrel, x\\ex_hlaalu)" autocomplete="off">
+    <div id="mp-list" style="max-height:52vh;overflow:auto;margin-top:8px"></div>
+    <div class="foot"><button class="btn" id="mp-x">Cancel</button></div></div>`;
+  document.body.appendChild(bg);
+  const q = $('#mp-q'); q.focus();
+  const pick = p => { bg.remove(); onDone(p); };
+  let t;
+  const look = async () => {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const mine = lib.filter(i => words.every(w => (i.name + ' ' + libPath(i)).toLowerCase().includes(w)));
+    let r = {files: [], n: 0};
+    try { r = await api('/api/assets/files?' + new URLSearchParams({prefix: 'meshes/', q: q.value, limit: 300})); } catch (e){}
+    $('#mp-list').innerHTML = (mine.length ? '<h3 style="margin:4px 0">Your Library</h3>' + mine.map((i, n) => `<div class="drow" data-mpl="${n}"><span>${esc(i.name)}</span><small>${esc(libPath(i))}</small></div>`).join('') : '')
+      + `<h3 style="margin:8px 0 4px">The game's meshes <span class="msg">(${fmtN(r.n)})</span></h3>`
+      + (r.files.map((f, n) => `<div class="drow" data-mpg="${n}"><span>${esc(f.path.split(String.fromCharCode(92)).pop())}</span><small>${esc(f.path)}</small></div>`).join('') || '<div class="msg">None match.</div>')
+      + (r.n > r.files.length ? `<div class="msg">…and ${fmtN(r.n - r.files.length)} more: add words to narrow it.</div>` : '');
+    $('#mp-list').querySelectorAll('[data-mpl]').forEach(x => x.onclick = () => pick(libPath(mine[+x.dataset.mpl])));
+    $('#mp-list').querySelectorAll('[data-mpg]').forEach(x => x.onclick = () => pick(r.files[+x.dataset.mpg].path));
+  };
+  q.oninput = () => { clearTimeout(t); t = setTimeout(look, 250); };
+  q.onkeydown = e => { if (e.key === 'Escape') bg.remove(); };
+  $('#mp-x').onclick = () => bg.remove();
+  look();
 }

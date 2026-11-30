@@ -432,6 +432,120 @@ def move_line(db, dkey, inam, step):
     commit(db, 'Moved a line %s in "%s"' % ('up' if step < 0 else 'down', dkey))
 
 
+def topic_bulk(db, dkey, action):
+    """A whole topic at once: 'remove' takes all of my mod's lines out of it (the game's own come back); 'delete' marks
+    every line of it deleted in my mod, so the game has none (the old editor's toggle-delete on a whole topic). One Undo."""
+    _require_project(db)
+    dkey = dkey.lower()
+    vs = _dial_versions(db, dkey)
+    if not vs:
+        raise EditError('There is no topic called "%s".' % dkey)
+    name = db.recs[vs[-1]][1]
+    n = 0
+    if action == 'remove':
+        for k in [k for k in db.project.records if k.startswith('INFO|' + dkey + '|')]:
+            db.project.records.pop(k)
+            n += 1
+        db.sync_project()
+        _maybe_drop_dial(db, dkey)
+        if not n:
+            raise EditError('Your mod has no lines in "%s".' % name)
+        commit(db, 'Removed my %d line%s from "%s"' % (n, '' if n == 1 else 's', name))
+    elif action == 'delete':
+        _ensure_dial(db, dkey)
+        for ii, ln in ordered_lines(db, dkey):
+            if ln.get('deleted'):
+                continue
+            k = 'INFO|' + dkey + '|' + ln['inam'].lower()
+            rec = db.project.records.get(k)
+            if rec and rec.get('created'):
+                db.project.records.pop(k)
+            else:
+                _put(db, dkey, dict(ln, deleted=True), False)
+            n += 1
+        db.sync_project()
+        commit(db, 'Deleted all %d line%s of "%s"' % (n, '' if n == 1 else 's', name))
+    else:
+        raise EditError('Unknown action: %s' % action)
+    return n
+
+
+def _npc_rank_sex(data):
+    rank, female, fac, race, cls = -1, False, '', '', ''
+    for st, sd in iter_subrecords(data):
+        if st == 'NPDT':
+            rank = sd[47] if len(sd) >= 52 else (sd[4] if len(sd) >= 12 else -1)
+        elif st == 'FLAG' and len(sd) >= 4:
+            female = bool(struct.unpack_from('<I', sd)[0] & 1)
+        elif st == 'ANAM':
+            fac = zstr(sd).lower()
+        elif st == 'RNAM':
+            race = zstr(sd).lower()
+        elif st == 'CNAM':
+            cls = zstr(sd).lower()
+    return rank, female, fac, race, cls
+
+
+def shared_by(db, line, limit=200):
+    """Who can say this line at all, by its speaker tests (the old editor's Shared By): the people whose ID, race,
+    class, faction and rank, place and sex fit, and none of the "not" conditions rule out. The other conditions (quest
+    stages, items, the player) aren't the speaker's, so they aren't tested here."""
+    actor = (line.get('actor') or '').lower()
+    race = (line.get('race') or '').lower()
+    cls = (line.get('cls') or '').lower()
+    fac = (line.get('faction') or '').lower()
+    rank = int(line.get('rank', -1) if line.get('rank') is not None else -1)
+    cell = (line.get('cell') or '').lower()
+    sex = int(line.get('sex', -1) if line.get('sex') is not None else -1)
+    nots = [(c.get('kind'), (c.get('name') or '').lower()) for c in line.get('conds') or () if (c.get('kind') or '').startswith('not_')]
+    out, total = [], 0
+    tags = ('NPC_',) if (race or cls or fac or sex >= 0) else ('NPC_', 'CREA')
+    for tag in tags:
+        for (t, key), lst in db.by_key.items():
+            if t != tag:
+                continue
+            vs = [v for v in lst if v not in db.dead]
+            if not vs:
+                continue
+            if actor and key != actor:
+                continue
+            r = db.recs[vs[-1]]
+            if tag == 'NPC_':
+                try:
+                    data = db.files[r[3]].record_at(r[4])[2]
+                except Exception:
+                    continue
+                rk, female, f, rc, cl = _npc_rank_sex(data)
+            else:
+                rk, female, f, rc, cl = -1, False, '', '', ''
+            if race and rc != race or cls and cl != cls:
+                continue
+            if fac:
+                if fac == 'ffff':
+                    if f:
+                        continue
+                elif f != fac or (rank >= 0 and rk < rank):
+                    continue
+            if sex >= 0 and sex != (1 if female else 0):
+                continue
+            places = sorted({(db.recs[c][2] or db.recs[c][1]) for c in db.used_in.get(key, ()) if db.recs[c][0] == 'CELL'})
+            if cell and not any(p.lower().startswith(cell) for p in places):
+                continue
+            bad = False
+            for kind, name in nots:
+                if (kind == 'not_id' and name == key or kind == 'not_faction' and name == f or kind == 'not_class' and name == cl
+                        or kind == 'not_race' and name == rc or kind == 'not_cell' and any(p.lower().startswith(name) for p in places)):
+                    bad = True
+                    break
+            if bad:
+                continue
+            total += 1
+            if len(out) < limit:
+                out.append({'id': r[1], 'name': r[2], 'kind': 'creature' if tag == 'CREA' else 'person', 'places': places[:3]})
+    out.sort(key=lambda x: (x['name'] or x['id']).lower())
+    return {'people': out, 'total': total}
+
+
 # ---------------------------------------------------------------- characters
 def character(db, npc_id):
     """Everything a character says: lines written just for them, by topic."""

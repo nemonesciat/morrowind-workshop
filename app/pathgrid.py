@@ -464,12 +464,27 @@ def _sparse(pts, edges, at, key_of, door_pts, clear):
     return [[round(pts[o][0]), round(pts[o][1]), round(pts[o][2])] for o in used], sorted([new[a], new[b]] for a, b in out)
 
 
-def redraw(db, cell_key, starts=()):
+SPACINGS = {'close': 0.6, 'usual': 1.0, 'wide': 1.6}     # (how far apart the points are: the old editor's Granularity)
+
+
+def redraw(db, cell_key, starts=(), spacing='usual'):
     """Walking paths made afresh by Project Tamriel's rules, for any place: outdoors as before, a place built
     from room pieces by its tiles, anything else (caves, ruins, the game's own odd shapes) from its real
     floors. Replaces what it has (the game's own paths too, in your mod). One change."""
+    f = SPACINGS.get(spacing, 1.0)
     if cell_key.startswith('#'):
-        return generate_exterior(db, cell_key)
+        return generate_exterior(db, cell_key, spacing=int(round(512 * f)))
+    if f != 1.0:
+        # (the points a kept one stands for: nearer for a close grid, further for a wide one; one redraw only)
+        global COVER
+        was = COVER
+        COVER = int(round(was * f))
+        try:
+            pts, edges = walk_grid(db, cell_key, starts)
+        finally:
+            COVER = was
+        r = save(db, cell_key, pts, edges, note='Redrew the walking paths in %s (%d points, %d links)')
+        return dict(r, how='floors')
     try:
         info = furnish.rooms(db, cell_key)
     except Exception:

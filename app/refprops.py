@@ -202,3 +202,35 @@ def save(db, cell_key, refkey, o, save=True):
         return note
     commit(db, note)
     return read(db, cell_key, refkey)
+
+
+OWN_FIELDS = ('owner', 'faction', 'rank', 'global')
+LOCK_FIELDS = ('lock', 'key', 'trap')
+
+
+def save_many(db, refs, data, parts):
+    """The old editor's Apply to Selection: the ownership (parts has 'own') and/or the lock, key and trap ('lock') of
+    one form given to every selected object that can take them, the rest of each left as it was. One Undo."""
+    fields = (OWN_FIELDS if 'own' in parts else ()) + (LOCK_FIELDS if 'lock' in parts else ())
+    if not fields:
+        raise EditError('Nothing to apply.')
+    done, skipped = 0, 0
+    for x in refs:
+        try:
+            cur = read(db, x['cell'], x['ref'])
+        except EditError:
+            skipped += 1
+            continue
+        if ('own' in parts and not cur['can_own']) and ('lock' not in parts or not cur['can_lock']):
+            skipped += 1
+            continue
+        o = {k: cur.get(k) for k in OWN_FIELDS + LOCK_FIELDS + ('soul', 'uses')}
+        for k in fields:
+            o[k] = data.get(k)
+        if save(db, x['cell'], x['ref'], o, save=False):
+            done += 1
+    if not done:
+        raise EditError('None of the selected objects changed.')
+    commit(db, '%s set on %d object%s' % (' and '.join(p for p in (('ownership' if 'own' in parts else ''), ('lock' if 'lock' in parts else '')) if p),
+                                          done, '' if done == 1 else 's'))
+    return {'done': done, 'skipped': skipped}

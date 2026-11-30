@@ -241,11 +241,15 @@ once, run in a separate process, and are cached.
     `uses.py` is the Use report; `verify.py` and `release.py` Get ready to share, with `targetcheck.py`
     for what a .esp holds that only OpenMW can use; `merge.py` Merge mods; `ai.py` Write with AI;
     `mcpserver.py` the connection for coding agents.
+  - **Finding and text**: `textfind.py` is Find text (dialogue, results, scripts, books) and the pickers' list
+    of the game's own files; `textio.py` writes records as text and reads them back.
   - **Load order care**: `loadorder.py` reads and writes openmw.cfg's load order; `loadsort.py` sorts it
     by rules; `conflicts.py` finds what plugins undo of each other and writes the merged patch;
     `cleaner.py` takes identical copies out of a plugin; `ddsshrink.py` sends the 3D view smaller
     textures; `datafolders.py` orders the data folders and finds the files two of them both have, and patches
     above their mod; `pastecheck.py` checks a load order pasted from someone else.
+    `missingfiles.py` finds the files plugins and their meshes name that no folder or archive has;
+    `worldtest.py` is the World tests of the Health check (doors, ways out, land seams, meshes, path grids).
   - In `app/web`: `panels.js` is the panel system, used by `worldpanels.js` (World map) and
     `pagepanels.js` (the other pages); `world3d.js` the 3D view; `planner.js` the room planner;
     `viewwin.js` and `objwin.js` the windows over the 3D view; `effects.js` the magic effect maker; `dialogue.js`, `convo.js` and `convbuild.js` the Dialogue
@@ -253,7 +257,7 @@ once, run in a separate process, and are cached.
     Dungeon card;
     `comfort.js` the status bar, right-click menus, Ctrl+K palette and shortcuts; `qol.js` the modder
     comforts; `setups.js` Play as and test setups; `pathedit.js` path grids by hand; `theme.js` the
-    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map; `helpmode.js` What's this? (the ? at the top: long cards on every control, and on things in the 3D view and the map).
+    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map; `helpmode.js` What's this? (the ? at the top: long cards on every control, and on things in the 3D view and the map). `findtext.js`, `worldtest.js` and `textio.js` are Find text, the World tests and Records as text.
 - **`tests/`**: checks that click through the Workshop and check its server, on a Workshop of their own
   (`python tests/run.py`; see [`tests/README.md`](tests/README.md)).
 - **`packaging/`**: everything that turns `app/` into the Windows installer.

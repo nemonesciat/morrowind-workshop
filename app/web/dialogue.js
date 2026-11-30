@@ -24,7 +24,7 @@ async function renderDialog(){
       <div id="d-mychars"></div>
       <h3>Topics, greetings &amp; quests</h3>
       <input class="inp" id="d-q" placeholder="Find…" autocomplete="off">
-      <div class="dfilters">${[['mine', 'My mod'], ['4', 'Quests'], ['0', 'Topics'], ['2', 'Greetings'], ['all', 'All']].map(([k, t]) => `<button data-dk="${k}" class="${D.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="dfilters">${[['mine', 'My mod'], ['4', 'Quests'], ['0', 'Topics'], ['2', 'Greetings'], ['1', 'Voice'], ['3', 'Persuasion'], ['all', 'All']].map(([k, t]) => `<button data-dk="${k}" class="${D.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div id="d-list" class="dlist"></div>`;
     ddSearch('d-npc', 'NPC_,CREA', r => dOpen('npc', r.id));
     let t; $('#d-q').oninput = () => { clearTimeout(t); t = setTimeout(() => { D.q = $('#d-q').value; dList(); }, 200); };
@@ -132,7 +132,7 @@ function lineHtml(l, n, showSpeaker){
     <div class="dtext">${esc(l.text) || '<i class="msg">(no text)</i>'}</div>
     ${chips.length ? `<div class="dchips">${chips.join('')}</div>` : ''}
     ${l.result ? `<pre class="dres">${esc(l.result)}</pre>` : ''}
-    <div class="dbtns">${l.mine
+    <div class="dbtns"><button class="btn sm" data-la="copy" title="A new line like this one, above it">⧉ Copy</button><button class="btn sm" data-la="who" title="Who can say this line: the people its speaker tests fit">👥 Shared by</button>${l.mine
       ? `<button class="btn sm" data-la="edit" title="Change this line">✎ Edit</button><button class="btn sm" data-la="up" title="Move up: checked earlier">↑</button><button class="btn sm" data-la="down" title="Move down: checked later">↓</button><button class="btn sm danger" data-la="del" title="Remove">✕</button>`
       : `<span class="msg">${esc(l.src)}</span><button class="btn sm" data-la="edit" title="Make your own version of this line in your mod">✎ Change</button>`}</div></div>`;
 }
@@ -141,6 +141,11 @@ function bindLines(box, lines, topicKey){
     const n = +b.closest('[data-ln]').dataset.ln, l = lines[n], tk = typeof topicKey === 'function' ? topicKey(l) : topicKey;
     const a = b.dataset.la;
     if (a === 'edit') return dEditLine(tk, l);
+    if (a === 'who') return dSharedBy(l);
+    if (a === 'copy'){
+      const c = JSON.parse(JSON.stringify(l)); delete c.inam; delete c.i; c.mine = true; c.qname = false;
+      return dEditLine(tk, c, true, l.inam);
+    }
     if (!await needProject()) return;
     try {
       if (a === 'del'){ if (!confirm('Remove this line?')) return; await post('/api/dlg/line/delete', {topic: tk, inam: l.inam}); toast('Line removed'); }
@@ -148,6 +153,21 @@ function bindLines(box, lines, topicKey){
       await dReload();
     } catch (e){ toast(e.message, true); }
   });
+}
+
+// who can say a line at all (dialogue.shared_by)
+async function dSharedBy(l){
+  let r;
+  try { r = await post('/api/dlg/sharedby', {line: l}); } catch (e){ return toast(e.message, true); }
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" id="sb-modal"><h2>Shared by <span class="msg">${fmtN(r.total)} ${r.total === 1 ? 'person' : 'people'}</span></h2>
+    <div class="msg">Everyone this line's speaker tests fit. Its other conditions (quest stages, items, the player) still have to be true.</div>
+    <div style="max-height:52vh;overflow:auto;margin-top:8px">${r.people.map(p => `<div class="drow" data-sbopen="${esc(p.id)}"><span>${p.kind === 'creature' ? '🐾' : '👤'} ${esc(p.name || p.id)}</span><small>${esc(p.places.join(', ') || p.id)}</small></div>`).join('') || '<div class="msg">No one.</div>'}
+    ${r.total > r.people.length ? `<div class="msg">…and ${fmtN(r.total - r.people.length)} more.</div>` : ''}</div>
+    <div class="foot"><button class="btn" id="sb-x">Close</button></div></div>`;
+  document.body.appendChild(bg);
+  $('#sb-x').onclick = () => bg.remove();
+  bg.querySelectorAll('[data-sbopen]').forEach(x => x.onclick = () => { bg.remove(); dOpen('npc', x.dataset.sbopen); });
 }
 
 // ----- a character
@@ -224,7 +244,7 @@ function dRenderTopic(){
   const lines = t.lines.filter(l => !f || (l.text + ' ' + l.actor + ' ' + l.result).toLowerCase().includes(f));
   let h = `<div class="dhead"><div><div class="dt-type">${D_KIND[t.type]}</div><h2>${D_ICON[t.type]} ${esc(t.id)}</h2>
     <div class="msg">${fmtN(t.lines.length)} lines · checked from the top: the first line whose conditions all fit is said.</div></div>
-    <div class="actions" style="margin:0"><button class="btn primary" id="d-addline">+ Line at the top</button></div></div>
+    <div class="actions" style="margin:0"><button class="btn primary" id="d-addline">+ Line at the top</button><button class="btn" id="d-tbulk" title="All of this topic's lines at once">⋯</button></div></div>
     ${t.lines.length > 12 ? `<input class="inp" id="d-tf" placeholder="Filter these lines (text, speaker…)" value="${esc(D.tfilter || '')}" style="margin:12px 0 4px">` : ''}`;
   if (D.lineMaxFor !== t.key){ D.lineMaxFor = t.key; D.lineMax = 250; }
   const shown = lines.slice(0, D.lineMax);
@@ -235,6 +255,17 @@ function dRenderTopic(){
   $('#dmain').innerHTML = `<div class="dwrap">${h}</div>`;
   bindLines($('#dmain'), t.lines, t.key);
   $('#d-addline').onclick = () => dEditLine(t.key, {conds: []}, true);
+  $('#d-tbulk').onclick = () => {
+    const mine = t.lines.filter(l => l.mine).length;
+    const go = async (action, ask) => {
+      if (!await needProject() || !confirm(ask)) return;
+      try { const r = await post('/api/dlg/topic/bulk', {topic: t.key, action}); toast(`${fmtN(r.n)} line${r.n === 1 ? '' : 's'} done. Undo puts them back.`); await dReload(); }
+      catch (e){ toast(e.message, true); }
+    };
+    pnlMenu($('#d-tbulk'), [
+      {label: `Remove my lines (${mine})`, disabled: !mine, act: () => go('remove', `Take your mod's ${mine} line${mine === 1 ? '' : 's'} out of "${t.id}"? The game's own lines stay.`)},
+      {label: 'Delete every line in my mod…', act: () => go('delete', `Delete all ${t.lines.length} lines of "${t.id}" in your mod? The game then says none of them.`)}]);
+  };
   const keepScroll = more => { const sc = $('#dmain').scrollTop; D.lineMax = more; dRenderTopic(); qtMark(); $('#dmain').scrollTop = sc; };
   const lm = $('#d-lmore'); if (lm) lm.onclick = () => keepScroll(D.lineMax + 250);
   const la = $('#d-lall'); if (la) la.onclick = () => keepScroll(1e9);
@@ -261,7 +292,7 @@ function dRenderQuest(){
     <label class="dlabel">Title, as shown in the journal</label><div class="ai-row"><input class="inp" id="q-title" value="${esc(q.title)}"><button class="btn sm" data-ai="title" title="Suggest with AI (a model on this PC: Settings › AI)">✦</button></div>
     <label class="dlabel">Stages <span class="msg">(the journal entries, by number; the game shows them as the player reaches them)</span></label>
     <div id="q-stages"></div>
-    <div class="actions"><button class="btn sm" id="q-add">+ Add stage</button></div>`;
+    <div class="actions"><button class="btn sm" id="q-add">+ Add stage</button><button class="btn sm" id="q-preview" title="The stages as the player reads them in the journal">📖 Journal preview</button></div>`;
   h += `<h3 class="dsec">How the quest moves on</h3><div class="msg" style="margin-bottom:6px">Lines that start, check or advance this quest.</div>`;
   h += (q.used || []).map(u => `<div class="dline ${u.mine ? 'mine' : ''}"><div class="dtext">${esc(u.text)}</div><div class="dchips">
       <span class="dchip who">${u.actor ? '🗣 ' + esc(u.actor) : 'anyone'}</span><span class="dchip">${esc(u.topic)}</span>${u.sets ? '<span class="dchip q">moves it on</span>' : ''}${u.checks ? '<span class="dchip">checks it</span>' : ''}</div>
@@ -272,11 +303,12 @@ function dRenderQuest(){
     $('#q-stages').innerHTML = D.qstages.map((s, n) => `<div class="qstage" data-qs="${n}"><input class="inp" type="number" value="${s.index}" data-qf="index" title="Stage number">
       <textarea class="inp" data-qf="text" placeholder="What the player writes in their journal, e.g. 'Fenas asked me to find her ring.'">${esc(s.text)}</textarea>
       <div class="qside"><label title="The quest is complete at this stage"><input type="checkbox" data-qf="finished" ${s.finished ? 'checked' : ''}> Finished</label>
+      <label title="Reaching this stage starts the quest again: it leaves the finished quests"><input type="checkbox" data-qf="restart" ${s.restart ? 'checked' : ''}> Restart</label>
       <button class="btn sm" data-ai="stage" title="Suggest with AI (a model on this PC: Settings › AI)">✦</button><button class="btn sm" data-qscene title="Play a scene when the quest reaches this stage">🎬</button><button class="btn sm danger" data-qdel title="Remove stage">✕</button></div></div>`).join('')
       || '<div class="msg">No stages yet.</div>';
     $('#q-stages').querySelectorAll('[data-qf]').forEach(el => el.oninput = el.onchange = () => {
       const s = D.qstages[+el.closest('[data-qs]').dataset.qs], f = el.dataset.qf;
-      s[f] = f === 'finished' ? el.checked : f === 'index' ? +el.value : el.value;
+      s[f] = f === 'finished' || f === 'restart' ? el.checked : f === 'index' ? +el.value : el.value;
     });
     $('#q-stages').querySelectorAll('[data-qdel]').forEach(b => b.onclick = () => { D.qstages.splice(+b.closest('[data-qs]').dataset.qs, 1); drawStages(); });
     // (a scene that plays at this stage: picked from the mod's scenes, its start set to the stage; scenes.js)
@@ -297,6 +329,7 @@ function dRenderQuest(){
     });
   };
   drawStages();
+  $('#q-preview').onclick = () => dJournalPreview($('#q-title').value || q.id, D.qstages);
   $('#q-add').onclick = () => { const last = D.qstages.length ? Math.max(...D.qstages.map(s => s.index)) : 0; D.qstages.push({index: last + 10, text: '', finished: false}); drawStages(); };
   $('#dmain [data-ai="title"]').onclick = e => aiDraft({kind: 'title', quest: q.key, current: $('#q-title').value}, e.target, v => $('#q-title').value = v);
   $('#q-save').onclick = async () => {
@@ -312,9 +345,26 @@ function dRenderQuest(){
   $('#dmain').querySelectorAll('[data-qtopic]').forEach(b => b.onclick = () => dOpen('topic', b.dataset.qtopic));
 }
 
+// the stages as the journal shows them: a day heading, the quest's title, the text with %PCName and the like filled in
+function dJournalPreview(title, stages){
+  const fill = t => esc(t).replace(/%PCName/gi, '<b>Nerevar</b>').replace(/%PCRace/gi, 'Dunmer').replace(/%PCClass/gi, 'Warrior')
+    .replace(/%PCRank/gi, 'Hireling').replace(/%Name/gi, 'the speaker').replace(/%(\w+)/g, '<i>$1</i>');
+  const days = ['16 Last Seed (Day 1)', '17 Last Seed (Day 2)', '18 Last Seed (Day 3)', '19 Last Seed (Day 4)'];
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" id="jp-modal" style="max-width:560px"><h2>Journal preview</h2>
+    <div style="background:#e8dcc0;color:#3a2a14;padding:18px 22px;border-radius:4px;font-family:Georgia,serif;max-height:58vh;overflow:auto">
+    ${[...stages].sort((a, b) => a.index - b.index).filter(s => (s.text || '').trim()).map((s, n) => `<div style="margin-bottom:14px"><div style="color:#7a1a10;font-size:13px">${days[Math.min(n, days.length - 1)]}</div>
+      <div style="font-size:12px;opacity:.75">${esc(title)}${s.finished ? ' · finished' : ''}${s.restart ? ' · restarts' : ''}</div><div>${fill(s.text)}</div></div>`).join('') || '<i>No stage has text yet.</i>'}</div>
+    <div class="msg" style="margin-top:6px">Names in bold stand in for the player's own. One stage a day here; in the game each shows on the day it's reached.</div>
+    <div class="foot"><button class="btn" id="jp-x">Close</button></div></div>`;
+  document.body.appendChild(bg);
+  $('#jp-x').onclick = () => bg.remove();
+}
+
 function dAsk(title, fields, onOk){
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal"><h2>${title}</h2>${fields.map(f => `<label>${f.label}</label><input class="inp" id="ask-${f.id}" placeholder="${esc(f.ph || '')}" value="${esc(f.value || '')}">${f.hint ? `<div class="msg" style="margin-top:4px">${f.hint}</div>` : ''}`).join('')}
+  bg.innerHTML = `<div class="modal"><h2>${title}</h2>${fields.map(f => `<label>${f.label}</label>${f.options ? `<select class="inp" id="ask-${f.id}">${f.options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
+    : `<input class="inp" id="ask-${f.id}" placeholder="${esc(f.ph || '')}" value="${esc(f.value || '')}">`}${f.hint ? `<div class="msg" style="margin-top:4px">${f.hint}</div>` : ''}`).join('')}
     <div class="foot"><button class="btn" id="ask-no">Cancel</button><button class="btn primary" id="ask-ok">Create</button></div></div>`;
   document.body.appendChild(bg);
   $('#ask-' + fields[0].id).focus();
@@ -339,8 +389,9 @@ async function dNewQuest(){
 }
 async function dNewTopic(){
   if (!await needProject()) return;
-  dAsk('New topic', [{id: 'name', label: 'Topic', ph: 'lost ring', hint: 'The word the player clicks in conversation. Mentioning it in any line makes it appear for the player.'}], async v => {
-    try { const r = await post('/api/dlg/topic/new', {name: v.name, kind: 0}); toast('Topic created'); await dOpen('topic', r.key); afterChange(); }
+  dAsk('New topic', [{id: 'name', label: 'Topic', ph: 'lost ring', hint: 'The word the player clicks in conversation. Mentioning it in any line makes it appear for the player.'},
+                     {id: 'kind', label: 'Kind', options: [['0', 'Topic: a word the player clicks'], ['1', 'Voice: said aloud (hello, idle, attack…)'], ['2', 'Greeting'], ['3', 'Persuasion: admire, intimidate, taunt, bribe']]}], async v => {
+    try { const r = await post('/api/dlg/topic/new', {name: v.name, kind: +v.kind || 0}); toast('Topic created'); await dOpen(+v.kind === 4 ? 'quest' : 'topic', r.key); afterChange(); }
     catch (e){ toast(e.message, true); return false; }
   });
 }
@@ -370,7 +421,7 @@ function dChoose(options, use, near){
 }
 
 // ----- editing one line
-async function dEditLine(topicKey, line, isNew){
+async function dEditLine(topicKey, line, isNew, copyOf){
   if (!await needProject()) return;
   const o = await dOpts();
   const L = JSON.parse(JSON.stringify(line));
@@ -381,14 +432,18 @@ async function dEditLine(topicKey, line, isNew){
     ${!isNew && !line.mine ? `<div class="msg" style="color:var(--amber)">This line comes from ${esc(line.src)}. Saving makes your own version of it in your mod.</div>` : ''}
     <label>Who says it</label>
     <div class="two" style="margin-top:0"><div class="dd"><input class="inp" id="le-actor" placeholder="A specific character (NPC ID), or leave empty for anyone" value="${esc(L.actor || '')}" autocomplete="off"><div class="ddlist" id="le-actor-l"></div></div>
-      <details ${L.race || L.cls || L.faction || L.cell || L.disp || L.sex >= 0 ? 'open' : ''}><summary class="msg" style="cursor:pointer;padding-top:6px">Only certain people…</summary>
+      <details ${L.race || L.cls || L.faction || L.cell || L.disp || L.sex >= 0 || L.rank >= 0 || L.pcfaction || L.pcrank >= 0 ? 'open' : ''}><summary class="msg" style="cursor:pointer;padding-top:6px">Only certain people…</summary>
         <div class="lgrid"><span>Race</span>${sel('le-race', o.races, L.race, 'any')}<span>Class</span>${sel('le-cls', o.classes, L.cls, 'any')}
         <span>Faction</span>${sel('le-faction', o.factions, L.faction, 'any')}<span>Place</span><input class="inp" id="le-cell" value="${esc(L.cell || '')}" placeholder="any">
         <span>Sex</span><select class="inp" id="le-sex"><option value="-1">any</option><option value="0" ${L.sex === 0 ? 'selected' : ''}>male</option><option value="1" ${L.sex === 1 ? 'selected' : ''}>female</option></select>
-        <span>Disposition ≥</span><input class="inp" id="le-disp" type="number" value="${L.disp || 0}"></div></details></div>
+        <span>Disposition ≥</span><input class="inp" id="le-disp" type="number" value="${L.disp || 0}">
+        <span title="With a faction: only members of at least this rank (0 the lowest)">Their rank ≥</span><input class="inp" id="le-rank" type="number" min="-1" value="${L.rank ?? -1}" title="-1: any rank">
+        <span title="Only when the player is in this faction">Player's faction</span>${sel('le-pcfaction', o.factions, L.pcfaction, 'any')}
+        <span title="With the player's faction: only when the player has at least this rank">Player's rank ≥</span><input class="inp" id="le-pcrank" type="number" min="-1" value="${L.pcrank ?? -1}" title="-1: any rank"></div></details></div>
     <label>They say</label>
     <div class="lefield"><textarea class="inp" id="le-text" placeholder="What they say. You can use %PCName, %PCRace, %PCClass.">${esc(L.text || '')}</textarea>
-      <div class="actions" style="margin-top:4px"><button class="btn sm" id="le-ai" title="By a model on this PC: Settings › AI">✦ Suggest with AI</button><span class="msg" id="le-count"></span></div></div>
+      <div class="actions" style="margin-top:4px"><button class="btn sm" id="le-ai" title="By a model on this PC: Settings › AI">✦ Suggest with AI</button><span class="msg" id="le-count"></span></div>
+      <div class="two" style="margin-top:4px"><input class="inp" id="le-sound" value="${esc(L.sound || '')}" placeholder="Voice file, spoken with it (optional): vo\\d\\m\\Hlo_DM001.mp3" title="A sound file under Sound, said aloud with the line (Voice lines need one)"></div></div>
     <label>Only when <span class="msg">(all of these must be true; leave empty for always)</span></label>
     <div id="le-conds"></div><button class="btn sm" id="le-addc">+ Condition</button>
     <label>Then do <span class="msg">(result script: runs after the line is said)</span></label>
@@ -398,6 +453,7 @@ async function dEditLine(topicKey, line, isNew){
       <option value="scene">🎬 Play a scene</option></select>
       <input class="inp" id="le-a1" style="display:none"><input class="inp" id="le-a2" type="number" style="display:none;max-width:90px"><button class="btn sm" id="le-aadd" style="display:none">Add</button></div>
     <textarea class="inp code" id="le-res" style="min-height:70px" placeholder="e.g. Journal &quot;MyMod_LostRing&quot; 10">${esc(L.result || '')}</textarea>
+    <div id="le-rescheck" class="msg" style="font-size:12px"></div>
     <label class="msg" id="le-choicewrap" style="display:none;margin-top:6px"><input type="checkbox" id="le-mkans" checked> Also add an answer line for each choice (above this line)</label>
     <div class="foot"><button class="btn" id="le-cancel">Cancel</button><button class="btn primary" id="le-save">Save line</button></div></div>`;
   document.body.appendChild(bg);
@@ -472,18 +528,31 @@ async function dEditLine(topicKey, line, isNew){
     res.value = (res.value.trim() ? res.value.trimEnd() + '\n' : '') + line;
     act.value = ''; act.onchange(); res.oninput();
   };
-  res.oninput = () => { $('#le-choicewrap').style.display = isNew && /^\s*choice\s/im.test(res.value) ? '' : 'none'; };
+  let resT = 0, resSeq = 0;
+  const resCheck = () => { clearTimeout(resT); resT = setTimeout(async () => {
+    const my = ++resSeq;
+    let r; try { r = await post('/api/dlg/result/check', {text: res.value, actor: $('#le-actor').value.trim()}); } catch (e){ return; }
+    if (my !== resSeq || !document.body.contains(res)) return;
+    L._resErrors = r.errors;
+    $('#le-rescheck').innerHTML = r.messages.slice(0, 6).map(m => `<div class="${m.sev === 'error' ? 'prob' : ''}" style="${m.sev === 'error' ? '' : 'color:var(--amber)'}">Line ${m.line}: ${esc(m.text)}</div>`).join('')
+      + (r.messages.length > 6 ? `<div>…and ${r.messages.length - 6} more.</div>` : '');
+  }, 350); };
+  res.oninput = () => { $('#le-choicewrap').style.display = isNew && /^\s*choice\s/im.test(res.value) ? '' : 'none'; resCheck(); };
+  $('#le-actor').addEventListener('change', resCheck);
   res.oninput();
   $('#le-cancel').onclick = () => bg.remove();
   $('#le-save').onclick = async () => {
     const btn = $('#le-save'); if (btn.disabled) return;
+    if (L._resErrors && !confirm(`The result has ${L._resErrors} problem${L._resErrors === 1 ? '' : 's'} (shown under it). The game may refuse to run it. Save anyway?`)) return;
     const makeAnswers = isNew && $('#le-mkans').checked;
     btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Saving…';
     const out = {...L, actor: $('#le-actor').value.trim(), race: $('#le-race').value, cls: $('#le-cls').value, faction: $('#le-faction').value,
-                 cell: $('#le-cell').value.trim(), sex: +$('#le-sex').value, disp: +$('#le-disp').value || 0, text: text.value, result: res.value};
+                 cell: $('#le-cell').value.trim(), sex: +$('#le-sex').value, disp: +$('#le-disp').value || 0, text: text.value, result: res.value,
+                 rank: Math.max(-1, Math.round(+$('#le-rank').value)), pcfaction: $('#le-pcfaction').value, pcrank: Math.max(-1, Math.round(+$('#le-pcrank').value)),
+                 sound: $('#le-sound').value.trim()};
     out.conds = L.conds.map(c => c.kind === 'choice' ? {kind: 'function', func: o.choice, op: c.op || '=', value: c.value} : c);
     try {
-      const r = await post('/api/dlg/line/save', {topic: topicKey, line: out, where: isNew ? {top: true} : null});
+      const r = await post('/api/dlg/line/save', {topic: topicKey, line: out, where: isNew ? (copyOf ? {before: copyOf} : {top: true}) : null});
       // answers to a new choice: one line each, placed above the line that asks
       const m = makeAnswers && /^\s*choice\s+(.+)$/im.exec(res.value);
       if (m){
@@ -495,6 +564,7 @@ async function dEditLine(topicKey, line, isNew){
       bg.remove(); toast('Line saved'); await dReload();
     } catch (e){ toast(e.message, true); btn.disabled = false; btn.textContent = 'Save line'; }
   };
+  resCheck();
   text.focus();
 }
 
