@@ -73,7 +73,10 @@ Every page's tools are **panels**.
 - **▤ Panels** opens any panel and has ready-made layouts. You can save your own.
 - **🧭 Minimap** (in ▤ Panels on the World map) shows where you are. In 3D it follows the camera, with an arrow
   for the way you face; indoors it shows your storey only. **Click** it to go there, **drag** to look around,
-  **scroll** to zoom, and **📍** follows you again. The line under it names what the pointer is over.
+  **scroll** to zoom, and **📍** follows you again. The line under it names what the pointer is over. With
+  **🔒** on, a click only looks: the view stays where it is.
+- The **compass** in the 3D view's corner turns as you look; the mark at its top is the way you face. Click it
+  to face north.
 - The map's and 3D view's buttons are one bar across the window, over the side panels, each with its name
   under it: point at one for its key and what it does. **＋ Make ▾** holds Create, Style palette, Quests and
   Ground or Extend; **View ▾** the camera, sky, fog, field of view, view distance and grid, all in one panel.

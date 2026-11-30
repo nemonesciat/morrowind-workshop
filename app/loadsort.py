@@ -3,9 +3,12 @@
 The rules, strongest first:
 1. masters: every plugin after the files it needs (always);
 2. your own rules: "A loads before B", made on the Load order page;
-3. mlox rule files you point to (mlox_base.txt, mlox_user.txt: the community's): their [Order] lists (each plugin before
-   the next one named), [NearStart] and [NearEnd]. The Workshop ships no rule list of anyone's;
-4. the merged patch (conflicts.py) last.
+3. mlox rule files you point to (mlox_base.txt, mlox_user.txt: the community's, or one shared with you): their [Order]
+   lists (each plugin before the next one named), [NearStart] and [NearEnd]. The Workshop ships no rule list of anyone's;
+4. rules learnt from the files themselves (learn()): a plugin that changes things another plugin made, without naming
+   it as a master, after it; a plugin in a patch folder after the plugins of the mod it patches (datafolders.py);
+5. the merged patch (conflicts.py) last.
+Your own rules can be saved as an mlox rules file (as_mlox) for someone else to add.
 Where rules go round in a circle, the weakest one in it is set aside and named.
 
 Kept in loadrules.json beside the Workshop's settings: {"rules": [[before, after], ...], "mlox": [path, ...]}."""
@@ -106,9 +109,79 @@ def _circle(names, edges):
     return None
 
 
-def sort(order, rows, rules=None):
-    """`order`: the enabled plugins top to bottom; rows: name lowercased -> {'masters': [...]}. The sorted order, how many
-    moved, and notes (rules that went round in a circle and were set aside)."""
+def as_mlox(rules, title='Load order rules'):
+    """Your rules as an mlox rules file: one [Order] block per rule, read back by _mlox (and by mlox itself)."""
+    out = ['; %s, saved by Morrowind Workshop. Add it on the Load order page: Rules… › Add a rules file.' % title, '']
+    for a, b in rules:
+        out += ['[Order]', a, b, '']
+    return '\n'.join(out)
+
+
+OFFICIAL = ('morrowind.esm', 'tribunal.esm', 'bloodmoon.esm')
+_learn_memo = {}
+
+
+def _closure(rows):
+    """name lowercased -> every master it needs, through their masters too."""
+    out = {}
+
+    def walk(n, seen):
+        for m in (rows.get(n) or {}).get('masters') or []:
+            m = m.lower()
+            if m not in seen:
+                seen.add(m)
+                walk(m, seen)
+        return seen
+    for n in rows:
+        out[n] = walk(n, set())
+    return out
+
+
+def learn(db, rows):
+    """Rules read from the loaded plugins: [(before, after, why)]. Two plugins with records in common, neither naming the
+    other as a master and the records not from a file they share (the game's, a master of either): the one whose
+    records are mostly the other's (half or more, and twice the other's share) is a patch for it, and goes after it.
+    Two mods that only touch a few of the same things say nothing. Memoised per loaded game."""
+    key = (id(db), len(db.recs), tuple(p['name'].lower() for p in db.plugins))
+    if _learn_memo.get('key') == key:
+        return _learn_memo['out']
+    names = [p['name'].lower() for p in db.plugins]
+    needs = _closure(rows)
+    size, common = {}, {}
+    for lst in db.by_key.values():
+        have = []
+        for v in lst:
+            n = names[db.recs[v][3]]
+            if n not in have:
+                have.append(n)
+        for n in have:
+            size[n] = size.get(n, 0) + 1
+        if len(have) < 2 or any(n in OFFICIAL for n in have):
+            continue
+        hs = set(have)
+        for i, a in enumerate(have):
+            for b in have[i + 1:]:
+                if a in needs.get(b, ()) or b in needs.get(a, ()):
+                    continue
+                if (needs.get(a, set()) | needs.get(b, set())) & hs:       # (from a master: its record, not either's)
+                    continue
+                k = (a, b) if a < b else (b, a)
+                common[k] = common.get(k, 0) + 1
+    spelt = {p['name'].lower(): p['name'] for p in db.plugins}
+    out = []
+    for (a, b), n in sorted(common.items()):
+        sa, sb = n / max(size.get(a, 1), 1), n / max(size.get(b, 1), 1)
+        for x, y, sx, sy in ((a, b, sa, sb), (b, a, sb, sa)):
+            if sy >= 0.5 and sy >= 2 * sx:
+                out.append((spelt[x], spelt[y], '%d of its %d records are %s\'s' % (n, size.get(y, 0), spelt[x])))
+    _learn_memo.update(key=key, out=out)
+    return out
+
+
+def sort(order, rows, rules=None, learnt=None):
+    """`order`: the enabled plugins top to bottom; rows: name lowercased -> {'masters': [...]}; learnt: [(before, after,
+    why)] from learn() and the patch folders. The sorted order, how many moved, and notes (rules that went round in a
+    circle and were set aside)."""
     rules = rules or load()
     names = [n.lower() for n in order]
     spelt = {n.lower(): n for n in order}
@@ -145,6 +218,8 @@ def sort(order, rows, rules=None):
         for p in end:
             for n in _matches(p, names):
                 group[n] = 2
+    for a, b, _ in learnt or ():
+        edge(a.lower(), b.lower(), 0.5)
     if PATCH in have:
         group[PATCH] = 3
         for n in names:
@@ -174,4 +249,4 @@ def sort(order, rows, rules=None):
         left.discard(n)
     moved = sum(1 for i, n in enumerate(out) if names[i] != n)
     return {'sorted': [spelt[n] for n in out], 'moved': moved, 'notes': notes, 'mlox_files': used,
-            'rules': len(rules['rules'])}
+            'rules': len(rules['rules']), 'learnt': [list(x) for x in (learnt or ()) if x[0].lower() in have and x[1].lower() in have]}

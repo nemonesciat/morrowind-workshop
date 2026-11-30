@@ -87,6 +87,20 @@ def judge_scriptable(r):
     return bad
 
 
+def judge_load_order(r):
+    if not isinstance(r, dict): return ['no result: %r' % (r,)]
+    bad = [k for k in ('plugins', 'folders', 'lockedFirst', 'clashHead', 'saveOff', 'back', 'modal', 'mastersFirst', 'patchUnder', 'fits', 'closed') if not r.get(k)]
+    if r.get('problems', 0) < 2: bad.append('problems named: %r' % r.get('problems'))
+    return bad + ['page error: ' + e for e in r.get('errors', [])]
+
+
+def judge_navigation(r):
+    if not isinstance(r, dict): return ['no result: %r' % (r,)]
+    bad = [k for k in ('arrived', 'compass', 'eastTurn', 'facesNorth', 'compassInView', 'lockButton', 'locked', 'lockedStays', 'unlocked', 'unlockedGoes') if not r.get(k)]
+    if r.get('offCount'): bad.append('3D frames drawn away from the cell picked: %r' % r.get('offCell'))
+    return bad + ['page error: ' + e for e in r.get('errors', [])]
+
+
 def judge_when_then(r):
     if not r.get('found'): return ['no house in Seyda Neen to set alight: %r' % r]
     bad = []
@@ -177,6 +191,8 @@ def page_tests(widths, mod):
             ('The Cells list', 'cell_list.js', OUTSIDE, widths[:1], judge_cells),
             ('Make scriptable', 'make_scriptable.js', OUTSIDE, widths[:1], judge_scriptable),
             ('When... then...', 'when_then.js', OUTSIDE, widths[:1], judge_when_then),
+            ('Load order tools', 'load_order.js', INSIDE, widths[:1], judge_load_order),
+            ('Getting about in 3D', 'navigation.js', OUTSIDE, widths[:1], judge_navigation),
             ("What's this?", 'help_mode.js', OUTSIDE, widths[:1], judge_help),
             ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
             ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]
@@ -222,7 +238,7 @@ def main():
             if a.only != 'api' or not a.quick:
                 srv.new_mod(mod)
             if a.only != 'ui' and not a.quick:
-                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'when_then.py', 'unsaved_left.py', 'close_mod.py'):
+                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'when_then.py', 'unsaved_left.py', 'load_order_tools.py', 'close_mod.py'):
                     p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                     fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]

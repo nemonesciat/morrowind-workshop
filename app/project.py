@@ -956,7 +956,8 @@ class Project:
                 f.write(text)
         for rel in self.lua_files:
             # (the shared effects script stays: other mods in the folder may list it)
-            if rel not in outs and not rel.startswith((myeffects.SHARED_DIR + '/effects_actor_', myeffects.SHARED_DIR + '/effects_watch_')):
+            if rel not in outs and not rel.startswith((myeffects.SHARED_DIR + '/effects_actor_', myeffects.SHARED_DIR + '/effects_watch_',
+                                                           myeffects.SHARED_DIR + '/effects_listen_')):
                 try:
                     os.remove(os.path.join(data_dir, *rel.split('/')))
                 except OSError:

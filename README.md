@@ -244,7 +244,8 @@ once, run in a separate process, and are cached.
   - **Load order care**: `loadorder.py` reads and writes openmw.cfg's load order; `loadsort.py` sorts it
     by rules; `conflicts.py` finds what plugins undo of each other and writes the merged patch;
     `cleaner.py` takes identical copies out of a plugin; `ddsshrink.py` sends the 3D view smaller
-    textures.
+    textures; `datafolders.py` orders the data folders and finds the files two of them both have, and patches
+    above their mod; `pastecheck.py` checks a load order pasted from someone else.
   - In `app/web`: `panels.js` is the panel system, used by `worldpanels.js` (World map) and
     `pagepanels.js` (the other pages); `world3d.js` the 3D view; `planner.js` the room planner;
     `viewwin.js` and `objwin.js` the windows over the 3D view; `effects.js` the magic effect maker; `dialogue.js`, `convo.js` and `convbuild.js` the Dialogue

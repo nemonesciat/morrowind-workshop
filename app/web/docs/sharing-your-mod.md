@@ -113,8 +113,20 @@ wins.
   top, your own rules, the rules files you added, the merged patch last. It isn't saved until you **Save**.
 - **Rules…** holds your own rules ("this loads before that") and mlox rule files (mlox_base.txt, mlox_user.txt) if
   you have them: their order lists are followed. Where rules disagree, yours win over a file's, and a master always
-  comes first; Sort names any rule it had to set aside.
+  comes first; Sort names any rule it had to set aside. **Save mine as a file…** writes your rules as a rules file
+  to give someone, who adds it the same way.
+- Sort also follows rules read from the files: a plugin whose records are mostly another's copies loads after it,
+  and a plugin in a patch folder after the mod that folder patches.
 - A plugin's **⋯** menu opens it as your mod, among other things.
+
+**Data folders** (beside **Plugins**) lists the folders the game reads meshes and textures from (openmw.cfg's data=
+lines). Where two folders have the same file, the lower one's is used; **Same files in two folders** says which
+folder wins over which. A patch folder listed above the mod it patches is marked ⚠: its files lose, so it does
+nothing. **Sort** moves each such patch to just under its mod. The game's own folders stay first.
+
+**Check a pasted list…** reads someone else's content= and data= lines, pasted from a chat. It names masters out of
+order, plugins listed twice and patch folders above their mod, and gives the lines back in order, ready to copy.
+Nothing of yours changes.
 
 ## Build together
 

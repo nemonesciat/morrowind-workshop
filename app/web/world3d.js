@@ -3567,6 +3567,29 @@ function v3LostCheck(){
   if (now - (V3.lostSaid || 0) > 3000){ V3.lostSaid = now; toast(`The view jumped out of this place (last key: ${key}). Put back.`, true); }
 }
 
+// The compass in the 3D view's corner: N, E, S, W turned with the camera, the mark at the top the way you face. A
+// click turns you to face north. (A tester's ask, 2026-11-29.) Drawn only when the facing changes.
+function v3Compass(){
+  const wrap = $('#v3wrap'); if (!wrap) return;
+  let c = $('#v3compass');
+  if (!c){
+    c = document.createElement('div'); c.id = 'v3compass';
+    c.title = 'Compass: the mark at the top is the way you face. Click to face north';
+    const L = (t, a, col) => `<text x="${(50 + Math.sin(a) * 34).toFixed(1)}" y="${(50 - Math.cos(a) * 34 + 5).toFixed(1)}" text-anchor="middle" font-size="${t === 'N' ? 17 : 13}" font-weight="700" fill="${col}">${t}</text>`;
+    c.innerHTML = `<svg viewBox="0 0 100 100" width="58" height="58"><circle cx="50" cy="50" r="47" fill="#000a" stroke="#f0cd8755" stroke-width="2"/>
+      <g class="v3c-ring">${L('N', 0, '#e8584a')}${L('E', Math.PI / 2, '#e8dcc0')}${L('S', Math.PI, '#e8dcc0')}${L('W', -Math.PI / 2, '#e8dcc0')}
+        <path d="M50 22 L55 50 L50 46 L45 50 Z" fill="#e8584a"/><path d="M50 78 L55 50 L50 54 L45 50 Z" fill="#e8dcc0aa"/></g>
+      <path d="M50 2 L56 12 L44 12 Z" fill="#f0cd87"/></svg>`;
+    c.onclick = () => { if (V3.on){ V3.yaw = 0; V3.lastCompass = null; } };
+    wrap.appendChild(c);
+  }
+  const yaw = Math.round((V3.yaw || 0) * 100) / 100;
+  if (yaw === V3.lastCompass) return;
+  V3.lastCompass = yaw;
+  // (yaw is the facing clockwise from north, as the minimap draws it: the ring turns the other way)
+  c.querySelector('.v3c-ring').setAttribute('transform', `rotate(${(-yaw * 180 / Math.PI).toFixed(1)} 50 50)`);
+}
+
 function v3Loop(){
   if (V3.looping) return;
   V3.looping = true;
@@ -3579,7 +3602,18 @@ function v3Loop(){
       if (W.key && W.info && V3.homeFor !== W.key) v3Reset();
       if (!V3.pos){ requestAnimationFrame(step); return; }
     }
+    // (a new place opened and its camera not set yet: the last frame stays. Opened from an interior, an outdoor cell
+    // waits for its land before the camera moves there, and meanwhile the view drew outdoors from the interior's
+    // coordinates, near cell 0, 0: the sky and the far land round there flashed up first; a tester, 2026-11-29.
+    // Flying on into the next cell outdoors keeps the view, so isn't held. Three seconds at most)
+    if (W.key && V3.homeFor !== W.key && !(W.ext && V3.homeFor && V3.homeFor.startsWith('#'))){
+      V3.holdSince = V3.holdSince || t;
+      if (t - V3.holdSince < 3000){ requestAnimationFrame(step); return; }
+      if (W.info) v3Reset();
+    }
+    V3.holdSince = 0;
     v3LostCheck();
+    v3Compass();
     // fly with WASD (Q/E down/up, Shift faster)
     // (a key held down repeats its keydown many times a second; one that hasn't for 0.7 s was let go where
     // the page didn't hear it, a menu or a dialog of the window's own: the camera "that wouldn't stop",

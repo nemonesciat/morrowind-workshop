@@ -581,6 +581,33 @@ def _game_content_args():
     return args
 
 
+def _learnt_rules(rows):
+    """Rules read from the files for Sort (loadsort.py): plugins changing records another made, and plugins in a patch
+    folder after the plugins of the mod it patches (datafolders.py)."""
+    import datafolders
+    import loadsort
+    out = []
+    try:
+        out += loadsort.learn(db, rows)
+    except Exception as e:
+        print('learnt rules:', e)
+    try:
+        folders = list((db.config or {}).get('data', []))
+        flags = datafolders.check(folders)['flags']
+        norm = lambda p: os.path.normcase(os.path.abspath(p))
+        by_folder = {}
+        for r in rows.values():
+            if r.get('folder') and r.get('enabled', True):
+                by_folder.setdefault(norm(r['folder']), []).append(r['name'])
+        for f in flags:
+            for a in by_folder.get(norm(folders[f['mod']]), []):
+                for b in by_folder.get(norm(folders[f['patch']]), []):
+                    out.append((a, b, 'its folder patches %s' % datafolders.mod_name(folders[f['mod']])))
+    except Exception as e:
+        print('patch folder rules:', e)
+    return out
+
+
 def clean_test(body):
     """Start OpenMW with only the base game, the mod's masters and the mod (nothing else you have installed)."""
     install = db.config.get('install')
@@ -1348,6 +1375,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(link.status())
             elif u.path == '/api/loadorder':
                 self._json(loadorder.read(db))
+            elif u.path == '/api/datafolders':
+                # the data= folders in order, which folder's files win, and patches above their mod (datafolders.py)
+                import datafolders
+                d = datafolders.read(db)
+                c = datafolders.check([r['path'] for r in d['folders']], {i for i, r in enumerate(d['folders']) if r['fixed']})
+                d.update(c)
+                self._json(d)
             elif u.path == '/api/adopt/candidates':
                 # plugins that could be opened as the mod itself (adopt.py)
                 import adopt
@@ -2200,7 +2234,27 @@ class Handler(BaseHTTPRequestHandler):
                 import loadsort
                 info = loadorder.read(db)
                 rows = {r['name'].lower(): r for r in info['enabled'] + info['available']}
-                return self._json(loadsort.sort(body.get('order') or [], rows))
+                return self._json(loadsort.sort(body.get('order') or [], rows, learnt=_learnt_rules(rows)))
+            if u.path == '/api/loadorder/paste':
+                import pastecheck
+                return self._json(pastecheck.check(db, str(body.get('text') or '')[:400000]))
+            if u.path == '/api/loadorder/rules/export':
+                import loadsort
+                return self._json({'text': loadsort.as_mlox(loadsort.load()['rules'])})
+            if u.path == '/api/datafolders/check':
+                import datafolders
+                d = datafolders.read(db)
+                paths = [str(x) for x in body.get('order') or []]
+                fixed = {i for i, x in enumerate(paths) for r in d['folders'] if r['fixed'] and r['path'] == x}
+                return self._json(datafolders.check(paths, fixed))
+            if u.path == '/api/datafolders/save':
+                import datafolders
+                try:
+                    r = datafolders.save(db, [str(x) for x in body.get('raws') or []])
+                except datafolders.DataOrderError as e:
+                    return self._json({'error': str(e)}, 400)
+                r['game_running'] = link.game_running()
+                return self._json(r)
             if u.path == '/api/loadorder/rules':
                 import loadsort
                 if body.get('pick'):

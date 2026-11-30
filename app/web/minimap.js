@@ -5,7 +5,10 @@
 // loaded. Click to go there (in 3D, at the same height over the ground or on the same floor), drag to look round it,
 // wheel to zoom, 📍 to follow again; the line under it names what the pointer is over. (The user, 2026-10-31: "a
 // dockable minimap that can be used as a reference or even to move around from the map from the 3d view")
-const MM = {zIn: 0.16, zOut: 0.012, follow: true, at: null, cv: null, it: null, last: '', drag: null, hover: ''};
+const MM = {zIn: 0.16, zOut: 0.012, follow: true, at: null, cv: null, it: null, last: '', drag: null, hover: '', lock: false};
+// (🔒: a click on the minimap no longer takes you there, so it can be dragged and looked round freely while the view
+// stays put; a tester, 2026-11-29. Kept for next time)
+try { MM.lock = localStorage.getItem('ws-mm-lock') === '1'; } catch (e){}
 
 function mmPanels(){
   PNL.define('world', 'minimap', {title: 'Minimap', icon: '🧭', home: 'float', w: 280, h: 320, cls: 'wside mmpanel',
@@ -16,6 +19,7 @@ function mmRender(it){
   MM.it = it;
   it.el.innerHTML = `<div class="mm"><canvas class="mm-cv"></canvas>
     <div class="mm-bar"><span class="mm-tip" title="What the pointer is over"></span>
+      <button class="btn sm mm-lock" title="Lock: clicks only look round the map, the view stays where it is">🔒</button>
       <button class="btn sm mm-follow" title="Follow where you are again">📍</button></div></div>`;
   if (!$('#mm-css')){
     const c = document.createElement('style'); c.id = 'mm-css';
@@ -23,11 +27,15 @@ function mmRender(it){
       .mm-cv{flex:1;width:100%;min-height:60px;border-radius:6px;background:#0e0d0a;cursor:crosshair;display:block}
       .mm-bar{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11.5px;color:var(--muted)}
       .mm-tip{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .mm-follow{padding:0 6px}`;
+      .mm-follow,.mm-lock{padding:0 6px}.mm-lock:not(.on){opacity:.45}`;
     document.head.appendChild(c);
   }
   MM.cv = it.el.querySelector('.mm-cv');
   it.el.querySelector('.mm-follow').onclick = () => { MM.follow = true; MM.at = null; MM.last = ''; mmDraw(); };
+  const lk = it.el.querySelector('.mm-lock');
+  const lkShow = () => { lk.classList.toggle('on', MM.lock); lk.title = MM.lock ? 'Locked: clicks only look round the map. Click to unlock' : 'Lock: clicks only look round the map, the view stays where it is'; };
+  lk.onclick = () => { MM.lock = !MM.lock; try { localStorage.setItem('ws-mm-lock', MM.lock ? '1' : '0'); } catch (e){} lkShow(); };
+  lkShow();
   mmBind(MM.cv);
   MM.last = '';
   mmDraw();
@@ -134,7 +142,10 @@ function mmBind(cv){
     const up = e2 => {
       document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
       const D = MM.drag; MM.drag = null;
-      if (D && !D.moved) mmGo(mmWorld(e2));
+      if (D && !D.moved){
+        if (!MM.lock) mmGo(mmWorld(e2));
+        else { MM.follow = false; MM.at = mmWorld(e2); mmDraw(); }      // (locked: the map centres there, nothing moves)
+      }
     };
     const mv = e2 => {
       const D = MM.drag; if (!D) return;

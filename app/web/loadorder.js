@@ -1,7 +1,7 @@
 // ---------- load order (OpenMW's content list in openmw.cfg), editable ----------
 // Tick to switch plugins on or off, drag (or ↑ ↓) to change the order, then Save. Saving writes
 // openmw.cfg (after a backup) and reads the game data again in the new order.
-const LO = {info: null, order: [], off: [], dirty: false, problems: [], drag: null, checkT: null};
+const LO = {info: null, order: [], off: [], dirty: false, problems: [], drag: null, checkT: null, tab: 'plugins'};
 
 async function loadPlugins(){
   const box = $('#pluginwrap'); if (!box) return;
@@ -22,8 +22,17 @@ function loStats(name){
   const P = (H && H.plugins) || [];
   return P.find(p => p.name.toLowerCase() === name.toLowerCase());
 }
+// Plugins | Data folders, above both lists, and the pasted-list check beside them
+function loTabs(){
+  return `<div class="lobar" style="margin-bottom:6px">
+    <button class="btn sm ${LO.tab === 'plugins' ? 'primary' : ''}" data-lotab="plugins" title="The plugins (content= lines in openmw.cfg)">Plugins</button>
+    <button class="btn sm ${LO.tab === 'folders' ? 'primary' : ''}" data-lotab="folders" title="The data folders (data= lines): where two have the same file, the lower one's wins">Data folders${DF.flags && DF.flags.length ? ' ⚠' : ''}</button>
+    <span style="flex:1"></span>
+    <button class="btn sm" id="lo-paste" title="Someone else's openmw.cfg lines, pasted: what's out of order and a list to send back. Nothing of yours changes">Check a pasted list…</button></div>`;
+}
 function loRender(){
   const box = $('#pluginwrap'); if (!box || !LO.info) return;
+  if (LO.tab === 'folders') return dfRender();
   const I = LO.info;
   const probs = {};
   for (const p of LO.problems) (probs[p.plugin.toLowerCase()] = probs[p.plugin.toLowerCase()] || []).push(p.text);
@@ -31,6 +40,7 @@ function loRender(){
   let h = `<h1>Load order${typeof guideLink === 'function' ? guideLink('sharing-your-mod.md', 'Load order') : ''}</h1>
     <p class="lead">The mods OpenMW loads, top to bottom: when two change the same thing, the lower one wins.
       Tick to switch one on or off, drag to reorder, then <b>Save</b>.</p>
+    ${loTabs()}
     ${!I.cfg_exists ? `<div class="card msg err" style="margin-bottom:12px">OpenMW's settings file wasn't found (${esc(I.cfg || '')}). Run the OpenMW Launcher once, so it sets up Morrowind, then press Reload.</div>` : ''}
     <div class="lobar">
       <button class="btn primary" id="lo-save" ${LO.dirty ? '' : 'disabled'}>Save load order</button>
@@ -68,6 +78,7 @@ function loRender(){
       }).join('')}</table>`;
   }
   box.innerHTML = h;
+  loTabsWire();
   const save = $('#lo-save'); if (save) save.onclick = loSave;
   const rev = $('#lo-revert'); if (rev) rev.onclick = loadPlugins;
   const so = $('#lo-sort'); if (so) so.onclick = async () => {
@@ -76,7 +87,8 @@ function loRender(){
     catch (e){ toast(e.loading ? 'Still loading the game files: try again in a moment.' : e.message, !e.loading); return; }
     if (!r.moved){ toast('Already in order by the rules' + (r.notes.length ? ': ' + r.notes.join('; ') : '.')); return; }
     LO.order = r.sorted; loChanged();
-    toast(`${r.moved} moved by ${[r.rules ? `${r.rules} rule${r.rules === 1 ? '' : 's'} of yours` : '', r.mlox_files ? `${r.mlox_files} rules file${r.mlox_files === 1 ? '' : 's'}` : '', 'masters'].filter(Boolean).join(', ')}. Not saved yet${r.notes.length ? '. ' + r.notes.join('; ') : ''}.`);
+    const nl = (r.learnt || []).length;
+    toast(`${r.moved} moved by ${[r.rules ? `${r.rules} rule${r.rules === 1 ? '' : 's'} of yours` : '', r.mlox_files ? `${r.mlox_files} rules file${r.mlox_files === 1 ? '' : 's'}` : '', nl ? `${nl} read from the files` : '', 'masters'].filter(Boolean).join(', ')}. Not saved yet${r.notes.length ? '. ' + r.notes.join('; ') : ''}.`);
   };
   const ru = $('#lo-rules'); if (ru) ru.onclick = loRulesModal;
   const fix = $('#lo-fix'); if (fix) fix.onclick = async () => {
@@ -103,12 +115,16 @@ async function loRulesModal(){
       <h3 style="margin:14px 0 4px">Rules files</h3>
       <div class="msg" style="margin-bottom:4px">mlox's files (mlox_base.txt, mlox_user.txt), if you have them: their order lists are followed.</div>
       ${R.mlox.map((p, n) => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0"><span class="path" style="flex:1;word-break:break-all">${esc(p)}</span><button class="xbtn" data-lrfile="${n}" title="Stop using this file">✕</button></div>`).join('')}
-      <button class="btn sm" id="lr-pick" style="margin-top:4px">Add a rules file…</button>`;
+      <button class="btn sm" id="lr-pick" style="margin-top:4px">Add a rules file…</button>
+      ${R.rules.length ? '<button class="btn sm" id="lr-export" style="margin-top:4px" title="Your rules as an mlox rules file, to give someone: they add it with Add a rules file">Save mine as a file…</button>' : ''}`;
     const save = async ch => { q('#lr-err').textContent = ''; try { draw(await post('/api/loadorder/rules', ch)); } catch (e){ q('#lr-err').textContent = e.message; } };
     q('#lr-add').onclick = () => { const a = q('#lr-a').value, b = q('#lr-b').value; if (a === b){ q('#lr-err').textContent = 'Choose two different plugins.'; return; } save({rules: [...R.rules, [a, b]]}); };
     bg.querySelectorAll('[data-lrdel]').forEach(x => x.onclick = () => save({rules: R.rules.filter((_, n) => n !== +x.dataset.lrdel)}));
     bg.querySelectorAll('[data-lrfile]').forEach(x => x.onclick = () => save({mlox: R.mlox.filter((_, n) => n !== +x.dataset.lrfile)}));
     q('#lr-pick').onclick = () => save({pick: true});
+    const ex = q('#lr-export'); if (ex) ex.onclick = async () => {
+      try { loDownload('my load order rules.txt', (await post('/api/loadorder/rules/export', {})).text); } catch (e){ q('#lr-err').textContent = e.message; }
+    };
   };
   try { draw(await post('/api/loadorder/rules', {})); } catch (e){ q('#lr-err').textContent = e.message; }
 }
@@ -177,6 +193,124 @@ async function loWaitAdd(){
   H = null;
   buildSide(); runSearch(); loadHealth(); loadPlugins(); renderProjectPill();
 }
+function loDownload(name, text){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text.replace(/\n/g, '\r\n')], {type: 'text/plain'}));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// ---------- data folders (datafolders.py): their order, the files two of them both have, patches above their mod ----------
+const DF = {d: null, order: [], dirty: false, drag: null, flags: [], clashes: [], files: [], busy: false};
+async function dfLoad(){
+  DF.busy = true; dfRender();
+  try {
+    DF.d = await api('/api/datafolders');
+    DF.order = DF.d.folders.map(r => r.path); DF.dirty = false;
+    DF.flags = DF.d.flags; DF.clashes = DF.d.clashes; DF.files = DF.d.files;
+  } catch (e){ toast(e.message, true); }
+  DF.busy = false; dfRender();
+}
+function dfRow(path){ return (DF.d && DF.d.folders.find(r => r.path === path)) || {path, label: path, fixed: true}; }
+async function dfCheck(){
+  try { const c = await post('/api/datafolders/check', {order: DF.order}); DF.flags = c.flags; DF.clashes = c.clashes; DF.files = c.files; } catch (e){}
+  dfRender();
+}
+function dfRender(){
+  const box = $('#pluginwrap'); if (!box) return;
+  if (!DF.d && !DF.busy){ dfLoad(); return; }
+  let h = `<h1>Load order</h1>
+    <p class="lead">The folders the game reads files from, top to bottom: where two have the same file, the lower one's wins.
+      Drag to reorder, then <b>Save</b>.</p>${loTabs()}`;
+  if (!DF.d){ box.innerHTML = h + '<div class="msg"><span class="spin"></span> Reading the folders…</div>'; loTabsWire(); return; }
+  const flagOf = {}; DF.flags.forEach(f => { flagOf[f.patch] = f; });
+  h += `<div class="lobar">
+      <button class="btn primary" id="df-save" ${DF.dirty ? '' : 'disabled'}>Save folder order</button>
+      <button class="btn" id="df-revert" ${DF.dirty ? '' : 'disabled'}>Undo my changes</button>
+      <button class="btn" id="df-sort" ${DF.flags.length ? '' : 'disabled'} title="Move each patch to just under the mod it patches; nothing else moves. Save to keep it">Sort</button>
+      <button class="btn" id="df-again" title="Read the folders' files again (after installing or removing a mod)">Look again</button>
+      <span class="msg">${DF.dirty ? 'Not saved yet.' : 'The game\'s own folders stay first. Each save makes a backup first.'}</span></div>
+    <table class="t lot"><tr><th style="width:26px"></th><th>#</th><th>Folder</th><th style="text-align:right">Files</th></tr>`;
+  DF.order.forEach((p, n) => {
+    const r = dfRow(p), f = flagOf[n];
+    h += `<tr class="${r.fixed ? '' : 'lorow'}" ${r.fixed ? '' : `draggable="true" data-df="${n}"`}>
+      <td class="lohandle" title="${r.fixed ? 'The game\'s own: stays first' : 'Drag to move'}">${r.fixed ? '🔒' : '⠿'}</td><td class="num">${n + 1}</td>
+      <td><b>${esc(r.label)}</b>${r.local ? ' <span class="chip">your mods</span>' : ''}${r.exists === false ? ' <span class="prob">⚠ not found</span>' : ''}
+        <div class="path" style="font-size:11.5px;color:var(--faint);word-break:break-all">${esc(p)}</div>
+        ${f ? `<div class="prob">⚠ A patch for ${esc(dfRow(DF.order[f.mod]).label.split(' › ')[0])}, but above it: its files lose, so the patch does nothing.</div>` : ''}</td>
+      <td class="num">${DF.files[n] != null ? fmtN(DF.files[n]) : ''}</td></tr>`;
+  });
+  h += `</table>`;
+  const across = DF.clashes.filter(c => !c.same_mod), within = DF.clashes.filter(c => c.same_mod);
+  h += `<h3 style="margin-top:18px">Same files in two folders</h3>`;
+  const line = c => `<div style="padding:3px 0;border-bottom:1px solid var(--line)" title="${esc(c.sample.join('\n'))}${c.n > c.sample.length ? '\n…' : ''}">
+      <b>${esc(dfRow(DF.order[c.winner]).label)}</b> wins ${fmtN(c.n)} file${c.n === 1 ? '' : 's'} over <b>${esc(dfRow(DF.order[c.loser]).label)}</b>
+      <span class="msg" style="font-size:11.5px">${esc(c.sample.slice(0, 2).join(', '))}${c.n > 2 ? '…' : ''}</span></div>`;
+  h += across.length ? across.slice(0, 200).map(line).join('') : '<div class="msg">None between different mods.</div>';
+  if (within.length) h += `<details style="margin-top:6px"><summary class="msg">Within one mod (meant): ${within.length}</summary>${within.slice(0, 200).map(line).join('')}</details>`;
+  box.innerHTML = h;
+  loTabsWire();
+  $('#df-save').onclick = dfSave;
+  $('#df-revert').onclick = dfLoad;
+  $('#df-again').onclick = dfLoad;
+  $('#df-sort').onclick = async () => {
+    let c;
+    try { c = await post('/api/datafolders/check', {order: DF.order}); } catch (e){ toast(e.message, true); return; }
+    const moved = c.sorted.filter((p, i) => p !== DF.order[i]).length;
+    if (!moved){ toast('Already in order.'); return; }
+    DF.order = c.sorted; DF.dirty = true; dfCheck();
+    toast(`${c.flags.length} patch${c.flags.length === 1 ? '' : 'es'} moved under ${c.flags.length === 1 ? 'its mod' : 'their mods'}. Not saved yet.`);
+  };
+}
+async function dfSave(){
+  const raws = DF.order.map(p => dfRow(p)).filter(r => !r.fixed).map(r => r.raw);
+  try {
+    const r = await post('/api/datafolders/save', {raws});
+    DF.dirty = false; DF.d = null;
+    toast(`Folder order saved (${r.count}). A backup of the old one was made.` + (r.game_running ? ' The game that is running now keeps the old order until it restarts.' : ''));
+    dfLoad();
+  } catch (e){ toast(e.message, true); }
+}
+function loTabsWire(){
+  document.querySelectorAll('[data-lotab]').forEach(b => b.onclick = () => { LO.tab = b.dataset.lotab; loRender(); });
+  const p = $('#lo-paste'); if (p) p.onclick = loPasteModal;
+}
+// someone else's lines, pasted (pastecheck.py): problems and an order to send back
+function loPasteModal(){
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'lp-modal';
+  bg.innerHTML = `<div class="modal" style="width:min(760px,96vw);max-height:90vh;display:flex;flex-direction:column;overflow:hidden"><h2>Check a pasted list</h2>
+    <div class="msg">Their <b>content=</b> and <b>data=</b> lines from openmw.cfg, or plugin names one a line. Nothing of yours changes.</div>
+    <textarea class="inp" id="lp-text" rows="8" style="flex:none;margin-top:6px;font-family:monospace;font-size:12px" placeholder="content=Morrowind.esm&#10;data=&quot;…/Glow in the Dahrk/00 Core&quot;"></textarea>
+    <div class="actions" style="margin:6px 0"><button class="btn primary" id="lp-go">Check</button><span class="msg" id="lp-msg"></span></div>
+    <div id="lp-out" style="flex:1;overflow:auto;min-height:0"></div>
+    <div class="foot"><button class="btn" id="lp-x">Close</button></div></div>`;
+  document.body.appendChild(bg);
+  const q = s => bg.querySelector(s);
+  q('#lp-x').onclick = () => bg.remove();
+  q('#lp-go').onclick = async () => {
+    q('#lp-msg').textContent = '';
+    let r;
+    try { r = await post('/api/loadorder/paste', {text: q('#lp-text').value}); }
+    catch (e){ q('#lp-msg').textContent = e.message; return; }
+    if (!r.plugins.length && !r.data.length){ q('#lp-out').innerHTML = '<div class="msg">No content= or data= lines, or plugin names, found in that.</div>'; return; }
+    const items = r.flags.map(f => f.text).concat(r.problems.map(p => p.plugin + ': ' + p.text), r.notes.map(n => n.text));
+    const s_ = (n, one, many) => n === 1 ? one : many;
+    q('#lp-out').innerHTML = `<h3 style="margin:6px 0 4px">${items.length ? `${items.length} ${s_(items.length, 'thing', 'things')} to fix` : 'Nothing out of order found'}</h3>
+      ${items.map(t => `<div class="prob">⚠ ${esc(t)}</div>`).join('')}
+      <div class="msg" style="margin-top:6px">${r.plugins.length} ${s_(r.plugins.length, 'plugin', 'plugins')}, ${r.data.length} ${s_(r.data.length, 'folder', 'folders')}.
+        ${r.unknown ? `${r.unknown} ${s_(r.unknown, 'plugin isn\'t', 'plugins aren\'t')} installed here, so ${s_(r.unknown, 'its', 'their')} masters couldn't be read.` : ''}
+        ${r.moved ? ` ${r.moved} ${s_(r.moved, 'plugin', 'plugins')} moved by masters${r.rules ? ', your rules' : ''}${r.mlox_files ? ', your rules files' : ''}.` : ''}</div>
+      <h3 style="margin:10px 0 4px">To send back</h3>
+      <textarea class="inp" id="lp-res" rows="10" readonly style="font-family:monospace;font-size:12px">${esc(r.text)}</textarea>
+      <button class="btn sm" id="lp-copy" style="margin-top:4px">Copy</button>`;
+    q('#lp-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(r.text); } catch (e){ q('#lp-res').select(); document.execCommand('copy'); }
+      toast('Copied.');
+    };
+  };
+  setTimeout(() => q('#lp-text').focus(), 50);
+}
+
 // clicks: browse a plugin, switch on/off, move
 $('#pluginwrap').addEventListener('click', e => {
   const ad = e.target.closest('[data-loadopt]');
@@ -199,22 +333,33 @@ $('#pluginwrap').addEventListener('change', e => {
 });
 // dragging rows
 $('#pluginwrap').addEventListener('dragstart', e => {
+  const f = e.target.closest('[data-df]');
+  if (f){ DF.drag = +f.dataset.df; e.dataTransfer.effectAllowed = 'move'; f.classList.add('dragging'); return; }
   const r = e.target.closest('[data-lo]'); if (!r) return;
   LO.drag = +r.dataset.lo; e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging');
 });
 $('#pluginwrap').addEventListener('dragover', e => {
+  const f = e.target.closest('[data-df]');
+  if (f && DF.drag !== null){ e.preventDefault(); document.querySelectorAll('.lorow.over').forEach(x => x.classList.remove('over')); f.classList.add('over'); return; }
   const r = e.target.closest('[data-lo]'); if (!r || LO.drag === null) return;
   e.preventDefault();
   document.querySelectorAll('.lorow.over').forEach(x => x.classList.remove('over'));
   r.classList.add('over');
 });
 $('#pluginwrap').addEventListener('drop', e => {
+  const f = e.target.closest('[data-df]');
+  if (f && DF.drag !== null){
+    e.preventDefault();
+    const to = +f.dataset.df, from = DF.drag; DF.drag = null;
+    if (to !== from){ DF.order.splice(to, 0, DF.order.splice(from, 1)[0]); DF.dirty = true; dfCheck(); } else dfRender();
+    return;
+  }
   const r = e.target.closest('[data-lo]'); if (!r || LO.drag === null) return;
   e.preventDefault();
   const to = +r.dataset.lo, from = LO.drag; LO.drag = null;
   if (to !== from){ LO.order.splice(to, 0, LO.order.splice(from, 1)[0]); loChanged(); } else loRender();
 });
-$('#pluginwrap').addEventListener('dragend', () => { LO.drag = null; document.querySelectorAll('.lorow').forEach(x => x.classList.remove('over', 'dragging')); });
+$('#pluginwrap').addEventListener('dragend', () => { LO.drag = null; DF.drag = null; document.querySelectorAll('.lorow').forEach(x => x.classList.remove('over', 'dragging')); });
 
 // ---------- the OpenMW button at the top ----------
 let OMW = null;

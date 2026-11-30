@@ -671,14 +671,30 @@ SHARED_DIR = 'scripts/morrowind_workshop'
 # an effect of ours lands on and takes it off when they are done with it. On everyone, as the .omwscripts once put it,
 # a crowded town ran it on every person near the player (Narsis, a tester's Lua profiler, 2026-11-29: ~230 copies,
 # 650 KB, each looking at its spells four times a second); now it runs on the few the magic touches.
+# The watcher: one global script, the same file in every Workshop mod, that puts the shared actor script on the actors
+# an effect of ours lands on and takes it off when they are done with it. On everyone, as the .omwscripts once put it,
+# a crowded town ran it on every person near the player (Narsis, a tester's Lua profiler, 2026-11-29: ~230 copies,
+# 650 KB, each looking at its spells four times a second).
+# 3.1.6 (the same tester's profiler: a watcher for each mod, each walking round all ~230 people four times a second):
+# - one watcher does the work, however many mods list it (OpenMW starts a global script once for each mod that lists
+#   it): the first to take the slot in a shared storage section; another takes over if it goes quiet;
+# - on OpenMW 0.52 the listener below says when magic lands on someone (the game's own SpellCasting apply handlers:
+#   potions, traps and spells bursting over an area seen calling them in the game, 2026-11-29), and only they are
+#   looked at; a slow sweep, a few people a frame round everyone in 3 s, catches what a script put on someone (the
+#   game calls no handler for that). Before 0.52, no listener: the sweep round everyone in a quarter of a second, a few
+#   people each frame rather than all at once.
 WATCH_LUA = '''-- Made by Morrowind Workshop: puts the shared magic effects script on the people and creatures an effect made with the
--- Workshop lands on, and takes it off again when they are done with it. The same file in each such mod.
+-- Workshop lands on, and takes it off again when they are done with it. The same file in each such mod: one of them
+-- does the work.
+local core = require('openmw.core')
 local types = require('openmw.types')
 local world = require('openmw.world')
 local okV, vfs = pcall(require, 'openmw.vfs')
+local okI, I = pcall(require, 'openmw.interfaces')
+local okS, storage = pcall(require, 'openmw.storage')
 
 local SCRIPT = '@PATH@'
-local IDS, RAISE, INSTANT = {}, false, false
+local IDS, RAISE, INSTANT, SLUGS = {}, false, false, {}
 if okV then
   for path in vfs.pathsWithPrefix('@FOLDER@') do
     if path:sub(-4):lower() == '.lua' then
@@ -686,6 +702,7 @@ if okV then
       local ok, t = pcall(require, name)
       if ok and type(t) == 'table' then
         if t.instant then INSTANT = true end
+        SLUGS[#SLUGS + 1] = t.slug or ''
         for id, steps in pairs(t.does or {}) do
           IDS[id] = true
           for _, d in ipairs(steps) do if d.kind == 'resurrect' then RAISE = true end end
@@ -694,8 +711,31 @@ if okV then
     end
   end
 end
--- (an effect with no duration stays on them about a second: looked for more often then)
-local POLL = INSTANT and 0.1 or 0.25
+
+-- (OpenMW 0.52: the listener on each person says when magic lands on them)
+local function hooked() return okI and I.SpellCasting ~= nil end
+-- (round everyone in this many seconds: slowly where the listener says what lands, else as often as an effect with
+-- no duration needs, which stays on them about a second)
+local function sweepTime() return hooked() and 3 or (INSTANT and 0.1 or 0.25) end
+
+-- (one watcher however many mods list this file)
+local ME = tostring({})
+local slot = okS and storage.globalSection('WorkshopEffectsWatch') or nil
+if slot then pcall(function() slot:setLifeTime(storage.LIFE_TIME.Temporary) end) end
+local leader, lookT = (slot == nil), -1
+local function lead(now)
+  if not slot or now - lookT < 1 then return leader end
+  lookT = now
+  local who, beat = slot:get('who'), slot:get('beat') or -1
+  if who == nil or who == ME or now - beat > 3 or now < beat then
+    if who ~= ME then pcall(function() slot:set('who', ME) end) end
+    pcall(function() slot:set('beat', now) end)
+    leader = true
+  else
+    leader = false
+  end
+  return leader
+end
 
 local function ours(a)
   for _, spell in pairs(types.Actor.activeSpells(a)) do
@@ -706,30 +746,82 @@ local function ours(a)
   return false
 end
 
-local wait = 0
+local function look(a)
+  if not (a and a:isValid()) or types.Player.objectIsInstance(a) or a:hasScript(SCRIPT) then return true end
+  local ok, yes = pcall(function() return (RAISE and not hooked() and types.Actor.isDead(a)) or ours(a) end)
+  if ok and yes then a:addScript(SCRIPT); return true end
+  return false
+end
+
+local pending = {}           -- actor -> frames left to look for the spell that landed (it is added after the listener)
+local list, at, carry = {}, 1, 0
 return {
   engineHandlers = {
     onUpdate = function(dt)
-      wait = wait + dt
-      if wait < POLL or next(IDS) == nil then return end
-      wait = 0
-      for _, a in ipairs(world.activeActors) do
-        if not types.Player.objectIsInstance(a) and not a:hasScript(SCRIPT) then
-          local ok, yes = pcall(function() return (RAISE and types.Actor.isDead(a)) or ours(a) end)
-          if ok and yes then a:addScript(SCRIPT) end
-        end
+      if next(IDS) == nil or not lead(core.getRealTime()) then return end
+      for a, n in pairs(pending) do
+        if look(a) or n <= 1 then pending[a] = nil else pending[a] = n - 1 end
       end
+      -- (the sweep: a few people each frame)
+      if at > #list then list, at = world.activeActors, 1 end
+      carry = carry + #list * dt / sweepTime()
+      while carry >= 1 and at <= #list do
+        look(list[at])
+        at, carry = at + 1, carry - 1
+      end
+      if at > #list then carry = 0 end
     end,
   },
   eventHandlers = {
+    WS_WorkshopEffectsLanded = function(e)
+      if not leader or not (e and e.actor) then return end
+      local a = e.actor
+      if e.dead then
+        -- (a spell at a corpse: the game drops it, so Raise the dead is done in the world as a bolt striking one is;
+        -- by the actor script where it is on the corpse)
+        if RAISE and a:isValid() and not a:hasScript(SCRIPT) then
+          for _, slug in ipairs(SLUGS) do
+            core.sendGlobalEvent(slug ~= '' and ('WS_MyEffectWorld_' .. slug) or 'WS_MyEffectWorld',
+              { kind = 'hitdead', actor = a, id = e.id, item = e.item, caster = e.caster, effects = e.effects })
+          end
+        end
+        return
+      end
+      pending[a] = 4
+    end,
     WS_WorkshopEffectsIdle = function(e)
       local a = e and e.actor
-      if e.script == SCRIPT and a and a:isValid() and a:hasScript(SCRIPT) and not types.Player.objectIsInstance(a) then
+      if leader and e.script == SCRIPT and a and a:isValid() and a:hasScript(SCRIPT) and not types.Player.objectIsInstance(a) then
         a:removeScript(SCRIPT)
       end
     end,
   },
 }
+'''
+
+# The listener (OpenMW 0.52): on every person and creature, nothing each frame; tells the watcher when magic lands.
+LISTEN_LUA = '''-- Made by Morrowind Workshop: tells the Workshop's magic effects watcher when magic lands on this person or creature,
+-- so the effects script goes only where an effect made with the Workshop lands. Does nothing else, and nothing while
+-- no magic lands. The same file in each such mod.
+local core = require('openmw.core')
+local self = require('openmw.self')
+local types = require('openmw.types')
+local okI, I = pcall(require, 'openmw.interfaces')
+
+local done = false
+local function listen()
+  if done then return end
+  done = true
+  if not (okI and I.SpellCasting and I.SpellCasting.addApplyMagicEffectsHandler) then return end
+  I.SpellCasting.addApplyMagicEffectsHandler(function(o)
+    local dead = types.Actor.isDead(self)
+    core.sendGlobalEvent('WS_WorkshopEffectsLanded', { actor = self.object, dead = dead or nil,
+      id = dead and o and o.id or nil, item = dead and o and o.item or nil, caster = dead and o and o.caster or nil,
+      effects = dead and o and o.effects or nil })
+  end)
+end
+
+return { engineHandlers = { onInit = listen, onLoad = listen, onActive = listen } }
 '''
 
 
@@ -757,12 +849,13 @@ def _shared():
         head = ('-- Made by Morrowind Workshop: what the magic effects of every mod made with it do (Create > New magic\n'
                 '-- effect). The same file in each such mod; each mod\'s own effects are in the folder beside it.\n')
         body = ACTOR_LUA.split('\n', 1)[1].replace("local WATCHED, SELF_PATH = false, ''", "local WATCHED, SELF_PATH = true, '@PATH@'", 1)
-        ver = hashlib.sha1((head + body + load + WATCH_LUA).encode('utf-8')).hexdigest()[:8]
+        ver = hashlib.sha1((head + body + load + WATCH_LUA + LISTEN_LUA).encode('utf-8')).hexdigest()[:8]
         folder = find % ver
         path = SHARED_DIR + '/effects_actor_%s.lua' % ver
         text = (head + body % ('', load % folder)).replace('@PATH@', path)
         _shared_memo.update(path=path, folder=folder, text=text, watch=SHARED_DIR + '/effects_watch_%s.lua' % ver,
-                            watch_text=WATCH_LUA.replace('@PATH@', path).replace('@FOLDER@', folder))
+                            watch_text=WATCH_LUA.replace('@PATH@', path).replace('@FOLDER@', folder),
+                            listen=SHARED_DIR + '/effects_listen_%s.lua' % ver, listen_text=LISTEN_LUA)
     m = _shared_memo
     return m['path'], m['folder'], m['text']
 
@@ -783,13 +876,15 @@ def shared_outputs(scripts, slug):
     m = _shared_memo
     table = ('-- Made by Morrowind Workshop: what this mod\'s own magic effects do, read by %s.\n'
              'return { slug = %s, instant = %s, does = {\n%s\n} }\n') % (path.rsplit('/', 1)[1], _lua(slug), 'true' if instant else 'false', '\n'.join(rows))
-    return {path: text, m['watch']: m['watch_text'], '%s%s.lua' % (folder, slug): table}
+    return {path: text, m['watch']: m['watch_text'], m['listen']: m['listen_text'], '%s%s.lua' % (folder, slug): table}
 
 
 def shared_lines():
-    """The .omwscripts lines of the shared scripts: the actor script on the player, and put on others by the watcher."""
+    """The .omwscripts lines of the shared scripts: the actor script on the player, and put on others by the watcher,
+    which the listener on each person tells when magic lands on them."""
     _shared()
-    return ['PLAYER, CUSTOM: %s' % _shared_memo['path'], 'GLOBAL: %s' % _shared_memo['watch']]
+    m = _shared_memo
+    return ['PLAYER, CUSTOM: %s' % m['path'], 'GLOBAL: %s' % m['watch'], 'NPC, CREATURE: %s' % m['listen']]
 
 
 def _kept(scripts):
@@ -1223,7 +1318,7 @@ tick = function()
   update(dt)
   busy = isPlayer or POLL == 0 or restored ~= nil or #later > 0 or next(active) ~= nil
   if WATCHED and not isPlayer then
-    if busy or (RAISE and Actor.isDead(self)) then idleSince = nil
+    if busy or (RAISE and Actor.isDead(self) and not (okI and I.SpellCasting)) then idleSince = nil
     elseif not idleSince then idleSince = now
     elseif now - idleSince > 3 then
       idleSince = math.huge

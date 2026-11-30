@@ -43,8 +43,9 @@ c, r = call('/api/save', {})
 ok('saved', c == 200, r)
 oms = rd('%s.omwscripts' % MOD) or ''
 line = re.search(r'PLAYER, CUSTOM: (scripts/morrowind_workshop/effects_actor_([0-9a-f]{8})\.lua)', oms)
-ok('omwscripts: the shared actor script on the player, put on others', line and 'NPC, CREATURE' not in oms, oms)
+ok('omwscripts: the shared actor script on the player, put on others', line and ('NPC, CREATURE: ' + line.group(1)) not in oms, oms)
 ok('...and the watcher that puts it on them', line and ('GLOBAL: scripts/morrowind_workshop/effects_watch_%s.lua' % line.group(2)) in oms, oms)
+ok('...and the listener on everyone that tells it', line and ('NPC, CREATURE: scripts/morrowind_workshop/effects_listen_%s.lua' % line.group(2)) in oms, oms)
 if line:
     ver = line.group(2)
     shared = rd(line.group(1)) or ''
@@ -52,6 +53,9 @@ if line:
     ok('the shared script is written', 'pathsWithPrefix' in shared and 'effects_%s/' % ver in shared, shared[:200])
     watch = rd('scripts/morrowind_workshop/effects_watch_%s.lua' % ver) or ''
     ok('the watcher is written, naming the actor script', 'addScript' in watch and 'removeScript' in watch and line.group(1) in watch, watch[:200])
+    listen = rd('scripts/morrowind_workshop/effects_listen_%s.lua' % ver) or ''
+    ok('the listener is written: the apply hook, nothing each frame', 'addApplyMagicEffectsHandler' in listen and 'onUpdate' not in listen, listen[:200])
+    ok('the watcher: one for all mods, told by the listener', 'globalSection' in watch and 'WS_WorkshopEffectsLanded' in watch, watch[:200])
     ok('...with no mod\'s name in it', slug not in shared)
     ok('this mod\'s table beside it', 'slug = "%s"' % slug in table and 'ws_testshared' in table, table[:300])
 ok('no actor script of the mod\'s own', rd('scripts/%s/my_effects_actor.lua' % slug) is None)
