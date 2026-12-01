@@ -243,6 +243,8 @@ once, run in a separate process, and are cached.
     `mcpserver.py` the connection for coding agents.
   - **Finding and text**: `textfind.py` is Find text (dialogue, results, scripts, books) and the pickers' list
     of the game's own files; `textio.py` writes records as text and reads them back.
+  - **Events**: `eventsheet.py` is the event sheet (Scripts › Events): rows of when → only if → do, kept as
+    data and written out as an OpenMW Lua script.
   - **Load order care**: `loadorder.py` reads and writes openmw.cfg's load order; `loadsort.py` sorts it
     by rules; `conflicts.py` finds what plugins undo of each other and writes the merged patch;
     `cleaner.py` takes identical copies out of a plugin; `ddsshrink.py` sends the 3D view smaller
@@ -257,7 +259,7 @@ once, run in a separate process, and are cached.
     Dungeon card;
     `comfort.js` the status bar, right-click menus, Ctrl+K palette and shortcuts; `qol.js` the modder
     comforts; `setups.js` Play as and test setups; `pathedit.js` path grids by hand; `theme.js` the
-    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map; `helpmode.js` What's this? (the ? at the top: long cards on every control, and on things in the 3D view and the map). `findtext.js`, `worldtest.js` and `textio.js` are Find text, the World tests and Records as text.
+    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map; `helpmode.js` What's this? (the ? at the top: long cards on every control, and on things in the 3D view and the map). `findtext.js`, `worldtest.js` and `textio.js` are Find text, the World tests and Records as text. `events.js` is the Events page; `shelf.js` the shelf along the bottom of the World map's view.
 - **`tests/`**: checks that click through the Workshop and check its server, on a Workshop of their own
   (`python tests/run.py`; see [`tests/README.md`](tests/README.md)).
 - **`packaging/`**: everything that turns `app/` into the Windows installer.

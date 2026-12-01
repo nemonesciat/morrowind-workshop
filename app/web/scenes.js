@@ -58,6 +58,7 @@ function scnLeave(){
 
 function scnOverview(){
   if (!scnLeave()) return;
+  if (typeof evLeave === 'function' && !evLeave()) return;
   const l = (SCN.list && SCN.list.scenes) || [];
   SCN.open = null; SC.id = null; if (typeof LU !== 'undefined'){ LU.name = null; LU.data = null; }
   $('#smain').innerHTML = `<div class="wrap" style="max-width:820px"><h1>🎬 Scenes${typeof guideLink === 'function' ? guideLink('making-cutscenes.md', 'Your first cutscene') : ''}</h1>

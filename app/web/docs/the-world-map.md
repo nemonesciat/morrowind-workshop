@@ -112,6 +112,14 @@ group anywhere later.
 
 ## Placing new things
 
+- **The shelf** (View › Shelf, or **⇲ Shelf** beside For this place): a wide strip along the bottom of the map and the
+  3D view. **For this place** shows what places like this one hold, by purpose; **Everything** shows every kind of
+  thing in the game as tabs (or all kinds at once), the most used first, with a search; **Pieces** a style's building
+  pieces; **Prefabs** the groups you saved; **Library** your own models and sounds. Press a picture and it's the
+  brush; or drag it into the view. Drag the shelf's top edge to make it taller. **Enter** in the Place panel's search
+  shows its words on the shelf, every kind.
+- **Go to a place**, clicked while empty, lists the places you've been lately.
+
 - **Search anything to place** (Place panel): type, then drag the result into the view (it lands where you drop
   it) or click it and then click where it goes.
 - **Recently used** and **Prefabs** sit under the search, then things **Suggested for this place**, learnt from

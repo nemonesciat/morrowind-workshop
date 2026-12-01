@@ -94,6 +94,12 @@ def judge_load_order(r):
     return bad + ['page error: ' + e for e in r.get('errors', [])]
 
 
+def judge_shelf(r):
+    if not isinstance(r, dict): return ['no result: %r' % (r,)]
+    bad = [k for k in ('button', 'opened', 'placeTiles', 'lights', 'searched', 'brush', 'fits', 'pieces', 'prefabs', 'library', 'placeSearch', 'recent', 'noFindGaps', 'twoSides', 'closed') if r.get(k) is not True]
+    return bad + ['page error: ' + e for e in r.get('errors', [])]
+
+
 def judge_navigation(r):
     if not isinstance(r, dict): return ['no result: %r' % (r,)]
     bad = [k for k in ('arrived', 'compass', 'eastTurn', 'facesNorth', 'compassInView', 'lockButton', 'locked', 'lockedStays', 'unlocked', 'unlockedGoes', 'carryMode', 'carryMoved', 'carryFacing', 'carryHeight', 'carryFollows', 'carryGap') if not r.get(k)]
@@ -193,6 +199,7 @@ def page_tests(widths, mod):
             ('When... then...', 'when_then.js', OUTSIDE, widths[:1], judge_when_then),
             ('Load order tools', 'load_order.js', INSIDE, widths[:1], judge_load_order),
             ('Getting about in 3D', 'navigation.js', OUTSIDE, widths[:1], judge_navigation),
+            ('The shelf', 'shelf.js', INSIDE, widths[:1], judge_shelf),
             ("What's this?", 'help_mode.js', OUTSIDE, widths[:1], judge_help),
             ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
             ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]
@@ -238,7 +245,7 @@ def main():
             if a.only != 'api' or not a.quick:
                 srv.new_mod(mod)
             if a.only != 'ui' and not a.quick:
-                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'when_then.py', 'unsaved_left.py', 'load_order_tools.py', 'missing_files.py', 'old_editor_gaps.py', 'close_mod.py'):
+                for script in ('game_text.py', 'play_here.py', 'quests_on_the_map.py', 'person_card.py', 'make_scriptable.py', 'shared_effects.py', 'when_then.py', 'unsaved_left.py', 'load_order_tools.py', 'missing_files.py', 'old_editor_gaps.py', 'event_sheet.py', 'close_mod.py'):
                     p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'api', script), str(srv.port), mod],
                                        capture_output=True, text=True, encoding='utf-8', errors='replace')
                     fails = [l.strip() for l in p.stdout.splitlines() if ' FAIL' in l]

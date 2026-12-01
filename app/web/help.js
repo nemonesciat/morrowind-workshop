@@ -64,6 +64,7 @@ topMenu('#viewbtn', 'viewmenu', () => {
     {label: 'Home', run: () => showView('guide')},
     {label: 'World map', run: () => showView('world')},
     world ? {label: 'Full view', tip: 'Only the map or 3D; ⛶ again brings the panels back', run: () => { const f = $('#w-full'); if (f) f.click(); }} : null,
+    world && typeof shToggle === 'function' ? {label: (SH.open ? 'Put the shelf away' : 'Shelf: things to place'), key: topMenuKey('shelf'), tip: 'A strip along the bottom of the view: what suits this place, or every kind of thing', run: () => shToggle()} : null,
     world && typeof V3 !== 'undefined' && V3.on ? {label: '3D view: camera, sky, fog, grid, field of view…', tip: 'The View menu on the bar over the 3D view', run: () => { const b = document.querySelector('[data-v3="view"]'); if (b && !V3.viewOpen) b.click(); }} : null,
     jm && jm.style.display !== 'none' ? {label: 'Jump to my character', run: () => jm.click()} : null,
     '-',

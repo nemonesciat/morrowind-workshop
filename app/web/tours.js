@@ -75,7 +75,7 @@ const TOURS = [
      {start: T_PANEL, at: () => $('#w-furnish'), title: 'Auto-furnish', text: 'Fills every room by what it is for, the game\'s way. It asks which rooms first.', next: true},
      {start: T_PANEL, at: () => $('#w-lived'), title: 'Lived in', text: 'What people leave round their beds, fires, tables and work spots.', next: true},
      {start: T_PANEL, at: () => $('#w-check'), title: 'Check place', text: 'Floating things, chairs with nothing to sit at, a home with no bed… each with a fix.', next: true},
-     {start: T_PANEL, at: () => $('#w-fixit'), title: 'Find gaps', text: 'For places built from room pieces: black gaps and doorways that lead nowhere, and their fixes.', last: true}]},
+     {start: T_PANEL, at: () => $('#w-check'), title: 'Check place', text: 'Black gaps, doorways that lead nowhere, floating things and chairs with nothing to sit at, each with its fix. The gaps open in Find gaps to fix them all at once.', last: true}]},
   {id: 'town', group: 'Build places', icon: '🏘', min: 5, title: 'Make a town',
    text: 'Mark the ground, draw where the town goes, pick its people\'s style, and the Workshop lays out streets, houses and doors.',
    steps: () => [T_MOD, T_WORLD, T_PLACE('Outdoors, on open ground away from other towns. Type a cell, 10, -6 say.', () => W.ext),

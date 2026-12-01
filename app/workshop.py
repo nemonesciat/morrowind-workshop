@@ -1375,6 +1375,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(link.status())
             elif u.path == '/api/loadorder':
                 self._json(loadorder.read(db))
+            elif u.path == '/api/events':
+                # the event sheet: its rows, each checked, and the blocks to build them from (eventsheet.py)
+                import eventsheet
+                self._json(eventsheet.read(db))
+            elif u.path == '/api/events/scripts':
+                import eventsheet
+                self._json({'scripts': eventsheet.scripts(db)})
             elif u.path == '/api/worldtest':
                 # the old editor's World Testing (worldtest.py): your mod at once, the whole load order in the background
                 import worldtest
@@ -3357,6 +3364,14 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == '/api/dlg/line/save':
                     inam = dialogue.save_line(db, body['topic'], body['line'], body.get('where'))
                     return self._json({'inam': inam, 'topic': dialogue.topic(db, body['topic'])})
+                if u.path == '/api/events/save':
+                    # the whole sheet kept, one Undo, and its scripts written again
+                    import eventsheet
+                    return self._json(eventsheet.save(db, body.get('rows') or []))
+                if u.path == '/api/events/check':
+                    # rows checked as they're built, nothing kept
+                    import eventsheet
+                    return self._json({'problems': {str(r.get('id')): eventsheet.check_row(db, r) for r in (body.get('rows') or [])}})
                 if u.path == '/api/dlg/result/check':
                     # a line's result script checked as the old editor did before saving it (mwscript.check_result)
                     return self._json(mwscript.check_result(db, body.get('text') or '', body.get('actor') or ''))

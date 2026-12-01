@@ -15,15 +15,18 @@ async function renderScripts(){
       <div class="dd"><input class="inp" id="s-find" placeholder="Find a script… (e.g. LocalState)" autocomplete="off"><div class="ddlist" id="s-find-l"></div></div>
       <h3>In my mod</h3><div id="s-mine"></div>
       <h3>Lua scripts (OpenMW)</h3><div id="s-lua"></div>
+      <h3 class="evs-h" style="cursor:pointer" title="Scripts made from rows: when this happens, only if that, do these. No code">📋 Events</h3><div id="s-events"></div>
       <h3 class="scn-h" style="cursor:pointer" title="Cutscenes in your mod: what starts each one">🎬 Scenes</h3><div id="s-scenes"></div>
       <h3>Shared numbers and rules</h3><div class="drow" data-srules="global"><span>🌐 Global variables</span></div><div class="drow" data-srules="gmst"><span>⚙ Game settings</span></div>`;
     side.querySelectorAll('[data-srules]').forEach(r => r.onclick = () => ruShow(r.dataset.srules));
     side.querySelector('.scn-h').onclick = () => scnOverview();
+    side.querySelector('.evs-h').onclick = () => evOpen();
     ddSearch('s-find', 'SCPT', r => sOpen(r.id));
     $('#s-new').onclick = () => sNew();
     side.addEventListener('click', e => { const r = e.target.closest('[data-sopen]'); if (r) sOpen(r.dataset.sopen); });
   }
-  await scInfo(true); sMine(); luMine(); if (typeof scnMine === 'function') scnMine();
+  await scInfo(true); sMine(); luMine(); if (typeof scnMine === 'function') scnMine(); if (typeof evMine === 'function') evMine();
+  if (typeof EV !== 'undefined' && EV.open){ evRender(); return; }
   if (LU.name && LU.data){ luRender(); return; }
   if (!SC.id && !SC.newOpen) sWelcome();
 }
@@ -40,6 +43,7 @@ function sWelcome(){
     <div class="cgrid">
       <div class="ccard" data-sw="new"><div style="font-size:26px">➕</div><b>Write a new script</b><div class="msg">Start from a ready-made example: a door that stays barred, an item that moves a quest on, a timer…</div></div>
       <div class="ccard" data-sw="find"><div style="font-size:26px">🔎</div><b>Look at existing scripts</b><div class="msg">See how the base game does things, or change one for your mod (the original stays safe).</div></div>
+      <div class="ccard" data-sw="events"><div style="font-size:26px">📋</div><b>Events, no code</b><div class="msg">Rows of when → only if → do: a lever that opens a vault once you have the key, a message at midnight.</div></div>
       <div class="ccard" data-sw="scenes"><div style="font-size:26px">🎬</div><b>Scenes</b><div class="msg">Cutscenes in your mod, and what starts each one in the game.</div></div>
     </div>
     <div class="card msg" style="line-height:1.7"><b style="color:var(--text)">Three kinds of scripts</b><br>
@@ -47,13 +51,14 @@ function sWelcome(){
       <b>Global</b>: runs everywhere, once started with <code>StartScript</code>.<br>
       <b>Start script</b>: a global one that runs from the start of the game.</div></div>`;
   $('#smain').querySelectorAll('[data-sw]').forEach(c => c.onclick = () => {
-    if (c.dataset.sw === 'new') sNew(); else if (c.dataset.sw === 'find') $('#s-find').focus(); else if (c.dataset.sw === 'scenes') scnOverview();
+    if (c.dataset.sw === 'new') sNew(); else if (c.dataset.sw === 'find') $('#s-find').focus(); else if (c.dataset.sw === 'scenes') scnOverview(); else if (c.dataset.sw === 'events') evOpen();
   });
 }
 
 // ----- making a new script from an example
 async function sNew(){
   if (SC.id && SC.text !== SC.orig && !confirm('Leave the changes to ' + SC.id + ' unsaved?')) return;
+  if (typeof evLeave === 'function' && !evLeave()) return;
   showView('scripts'); await scInfo();
   SC.id = null; SC.newOpen = true;
   const prefix = (S.summary && S.summary.project ? S.summary.project.name : 'mod').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'mod';
@@ -79,6 +84,7 @@ async function sNew(){
 // ----- the editor
 async function sOpen(id){
   if (SC.id && SC.text !== SC.orig && SC.id.toLowerCase() !== id.toLowerCase() && !confirm('Leave the changes to ' + SC.id + ' unsaved?')) return;
+  if (typeof evLeave === 'function' && !evLeave()) return;
   LU.name = null; LU.data = null;                 // (leaving a Lua script for an MWScript one)
   showView('scripts');
   $('#smain').innerHTML = '<div class="msg" style="padding:30px"><span class="spin"></span>Loading…</div>';

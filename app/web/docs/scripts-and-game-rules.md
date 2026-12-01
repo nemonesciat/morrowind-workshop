@@ -81,6 +81,28 @@ Both are on the Scripts page (Shared numbers and rules) and the Rules page.
 **＋ New** makes a new one where the game allows it (not for skills, magic effects or game settings, which are
 fixed sets, as in the Construction Set).
 
+## Events
+
+**Scripts › 📋 Events** makes scripts from rows, with no code. Each row has three parts:
+
+- **When**: what starts it. The player activates something, uses an item, opens a book, enters a place or comes near
+  something; a quest reaches a stage; someone dies; a time of day comes; a global reaches a value; or the mod first
+  runs in a game.
+- **Only if**: tests that must all be true (or, with **any of these**, one of them). The player has an item, a quest's
+  stage, in a place, a skill, attribute or level, the time of day, a global's value, a counter of yours, a chance,
+  someone dead. **not** turns a test round.
+- **Do**: steps, top to bottom. A message, a quest stage (its journal entry written), items or gold given or taken,
+  something appearing or disappearing, the player moved, a global or a counter set, a spell cast, a sound, and
+  **Wait** between steps.
+
+Tick **Once** for a row that should happen only the first time. Names search as you type, and a row says ⚠ when it
+names something that doesn't exist; such a row is kept but left out of the game until it's put right. **Start from an
+example** lays out a common row for you to fill in.
+
+**Save** keeps the sheet in your mod as one Undo and writes it as an OpenMW Lua script (an .omwaddon mod is needed).
+**See the script** shows it: each row is a small function under its own heading, so you can learn from it. Rules made
+with When… then… are listed under the rows and run as they are.
+
 ## Things that move: hidden doors and panels
 
 Right-click a placed object for **🚪 Make this a door to…**, **↪ Rotating panel…** and **⇆ Sliding panel…** (a

@@ -17,6 +17,7 @@ async function luMine(){
 }
 function luNewForm(){
   if (!LU.list) return;
+  if (typeof evLeave === 'function' && !evLeave()) return;
   SC.id = null; LU.name = null; LU.data = null;
   $('#smain').innerHTML = `<div class="wrap" style="max-width:760px"><h1>🌙 New Lua script</h1>
     <p class="msg" style="line-height:1.6">Lua scripts are OpenMW's newer way of scripting. They live next to your mod (in a scripts folder) and are listed in
@@ -34,6 +35,7 @@ function luNewForm(){
 }
 async function luOpen(name){
   if (LU.data && JSON.stringify(LU.data) !== LU.orig && !confirm('Leave your unsaved changes?')) return;
+  if (typeof evLeave === 'function' && !evLeave()) return;
   if (!pageOn('scripts')) showView('scripts');
   SC.id = null;
   try { LU.data = await api('/api/lua/script?name=' + encodeURIComponent(name)); }

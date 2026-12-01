@@ -14,7 +14,7 @@ const WP_PRESETS = {
                left: {size: 300, groups: []}, bottom: {size: 220, groups: []}, floats: []},
   'Furnishing': {right: {size: 360, groups: [{tabs: ['place', 'library', 'prefabs'], on: 'place', grow: 1.3}, {tabs: ['sel', 'objs'], on: 'sel', grow: 1}]},
                  left: {size: 300, groups: []}, bottom: {size: 220, groups: []}, floats: []},
-  'Two sides': {left: {size: 300, groups: [{tabs: ['place', 'library'], on: 'place', grow: 1}, {tabs: ['places'], on: 'places', grow: 0.5}]},
+  'Two sides': {left: {size: 300, groups: [{tabs: ['place', 'library'], on: 'place', grow: 1}, {tabs: ['cells'], on: 'cells', grow: 0.5}]},
                 right: {size: 330, groups: [{tabs: ['sel', 'objs', 'sky', 'land', 'paths'], on: 'sel', grow: 1}]}, bottom: {size: 200, groups: []}, floats: []},
   // (lists of everything there is to place on the left, the place's own things below, what's selected on the right)
   'Lists': {left: {size: 380, groups: [{tabs: ['olist'], on: 'olist', grow: 1}]},
@@ -57,7 +57,8 @@ function worldPanelsInit(){
     titleFor: it => '📌 ' + (it.state.name || 'Pinned'), render: wpRenderPin, onShow: scan});
   PNL.define('world', 'library', {title: 'Library', icon: '📦', cls: 'wside', render: wpRenderLibrary, onShow: it => wpRenderLibrary(it)});
   PNL.define('world', 'prefabs', {title: 'Prefabs', icon: '🧩', cls: 'wside', render: wpRenderPrefabs, onShow: it => wpRenderPrefabs(it)});
-  PNL.define('world', 'places', {title: 'Places', icon: '🗺', cls: 'wside', render: wpRenderPlaces, onShow: it => wpRenderPlaces(it)});
+  // (folded into the Place panel's Go to box, which lists these when empty: kept for layouts that still show it)
+  PNL.define('world', 'places', {title: 'Places', icon: '🗺', cls: 'wside', hidden: true, render: wpRenderPlaces, onShow: it => wpRenderPlaces(it)});
   PNL.define('world', 'activity', {title: 'Recent changes', icon: '🕘', home: 'bottom', cls: 'wside', render: wpRenderActivity, onShow: it => wpRenderActivity(it)});
   PNL.define('world', 'fixit', {title: 'Find gaps', icon: '🔧', home: 'float', w: 390, h: 540, cls: 'wside',
     render: it => { if (typeof FX === 'undefined' || !FX.panel || !it.el.contains(FX.panel)){

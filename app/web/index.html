@@ -3959,7 +3959,7 @@ function renderWside_(){
     <div class="wtools">
       <button class="btn sm" id="w-create" title="Make something new (a place, a person, a container, an item, a note, a spell, a list) in a window over the map, without leaving it. Right-click a spot in the view for Create here.">✚ Create new…</button>
       <button class="btn sm" id="w-stylepal" title="Building pieces, furniture, decor and whole sets sorted by style (Hlaalu, Redoran, Telvanni, Nord, Imperial, Gold Coast...), the way the game's own places use them: see what goes with what, then click or drag to place">🎨 Style palette…</button>
-      ${i.interior ? '<button class="btn sm wt-wide" id="w-furnish" title="Fill the rooms with fitting furniture and clutter in one go">🪑 Auto-furnish rooms…</button><button class="btn sm" id="w-fixit" title="Find black gaps, doorways that lead nowhere and missing ceilings, and fix them">🔧 Find gaps…</button><button class="btn sm" id="w-check" title="Look over the place for what\'s wrong (floating things, chairs with nothing to sit at, gaps…), each with a marker and a fix where there is one">🩺 Check place…</button><button class="btn sm" id="w-lived" title="What people leave round its beds, bedrolls, fires, tables and work spots, the way the game leaves it: bowls and bread by a bedroll, tools at an anvil. Spots with things round them already are left as they are. One Undo">🏕 Lived in</button>' : ''}
+      ${i.interior ? '<button class="btn sm wt-wide" id="w-furnish" title="Fill the rooms with fitting furniture and clutter in one go">🪑 Auto-furnish rooms…</button><button class="btn sm" id="w-check" title="Look over the place for what\'s wrong (floating things, chairs with nothing to sit at, black gaps, doorways that lead nowhere, missing ceilings…), each with a marker and a fix where there is one. Its gaps open in Find gaps to fix them all at once">🩺 Check place…</button><button class="btn sm" id="w-lived" title="What people leave round its beds, bedrolls, fires, tables and work spots, the way the game leaves it: bowls and bread by a bedroll, tools at an anvil. Spots with things round them already are left as they are. One Undo">🏕 Lived in</button>' : ''}
       <button class="btn sm wt-full" id="w-2win" title="This place in another view, looking where you look now: the World map here, this place there, both live">↗ Second window…</button></div>
     ${i.interior ? '<div id="w-taste"></div>' : ''}<div id="w-surveys" class="msg" style="display:none;margin:-2px 0 8px"></div>
     <div class="dd"><input class="inp" id="w-place" placeholder="Search anything to place: furniture, items, people…" autocomplete="off"><div class="ddlist" id="w-place-l"></div></div>
@@ -4260,7 +4260,16 @@ function renderPlacing(){
 }
 function bindWside(){
   ddSearch('w-goto', 'CELL', r => worldOpenIndex(r.i), false, gotoCoords);
+  { const g = $('#w-goto'), l = $('#w-goto-l');
+    if (g && l && typeof WP !== 'undefined') g.addEventListener('focus', () => {
+      if (g.value.trim() || !WP.places || !WP.places.length) return;
+      l.innerHTML = '<div class="msg" style="padding:4px 8px">Been there lately</div>' + WP.places.slice(0, 15).map((p, n) => `<div data-gorecent="${n}">${p.interior ? '🏠' : '🌄'} ${esc(p.name)}</div>`).join('');
+      l.style.display = 'block';
+      l.querySelectorAll('[data-gorecent]').forEach(d => d.onmousedown = e => { e.preventDefault(); l.style.display = 'none'; g.blur(); wpPlaceOpen(+d.dataset.gorecent); });
+    });
+    if (g && l) g.addEventListener('blur', () => setTimeout(() => { if (!g.value.trim()) l.style.display = 'none'; }, 150)); }
   ddSearch('w-place', PLACEABLE.join(','), r => setMode('place', {id: r.id, name: r.name, type: r.type}), true);
+  { const wp = $('#w-place'); if (wp && typeof shSearch === 'function') wp.addEventListener('keydown', e => { if (e.key === 'Enter' && wp.value.trim()){ e.preventDefault(); const l = $('#w-place-l'); if (l) l.style.display = 'none'; shSearch(wp.value.trim()); } }); }
   const selRef = W.sel && findRef(W.sel.cell, W.sel.k);
   if (selRef) ddSearch('w-swap', (selRef.type === 'DOOR' ? ['DOOR'] : PLACEABLE).join(','), async r => {
     if (!await needProject()) return;
@@ -4508,7 +4517,7 @@ function paletteHtml(){
   if (!P.groups.length) return '';
   const g = P.groups.find(x => x.name === W.palTab) || P.groups[0];
   const why = (P.style ? `A ${P.style} place, going by ${P.similar} similar ones${P.borrowed ? ` and ${P.borrowed}` : ''}. ` : '') + 'Drag one into the view, or click it and then click where it goes.';
-  return `<h3 title="${esc(why)}">For this place${P.style ? ` <span class="msg">${esc(P.style)}</span>` : ''}</h3>` +
+  return `<h3 title="${esc(why)}">For this place${P.style ? ` <span class="msg">${esc(P.style)}</span>` : ''}<button class="btn sm" data-shelfopen style="float:right;padding:0 6px" title="Open these as a wide shelf along the bottom of the view, with every other kind of thing too">⇲ Shelf</button></h3>` +
     `<div class="palchips">${P.groups.map(x => `<button class="${x === g ? 'on' : ''}" data-palchip="${esc(x.name)}" title="${esc(x.name)} (${x.items.length})">${esc(PAL_SHORT[x.name] || x.name)}</button>`).join('')}</div>` +
     `<div class="tiles dense">${palTilesHtml(g, W.palN || PAL_STEP)}</div>` + (W.palLeft ? (setTimeout(palMore, 0), '<div id="pal-more"></div>') : '');
 }
@@ -5945,6 +5954,8 @@ poll();
 <script src="/web/findtext.js"></script>
 <script src="/web/worldtest.js"></script>
 <script src="/web/textio.js"></script>
+<script src="/web/events.js"></script>
+<script src="/web/shelf.js"></script>
 <script src="/web/help.js"></script>
 <script src="/web/demo.js"></script>
 <script src="/web/navmenu.js"></script>
