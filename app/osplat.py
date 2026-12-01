@@ -9,11 +9,32 @@ Windows all of it is in Documents\\My Games\\OpenMW."""
 import glob
 import os
 import shutil
+import sys
 import subprocess
 import threading
 import time
 
 WINDOWS = os.name == 'nt'
+
+
+def raise_open_files():
+    """On Linux and Mac, the most open files the system lets this program have (its soft limit up to the hard one):
+    the Workshop keeps each plugin of the load order open while it runs, and the usual 1,024 ran out with a tester's 872
+    plugins (2026-12-01). Windows needs nothing. Returns (before, after), or None where there's nothing to do."""
+    if WINDOWS:
+        return None
+    try:
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        want = hard if hard != resource.RLIM_INFINITY else 65536
+        if sys.platform == 'darwin':
+            want = min(want, 10240)          # (macOS refuses more than OPEN_MAX for the soft limit)
+        if soft == resource.RLIM_INFINITY or soft >= want:
+            return (soft, soft)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+        return (soft, want)
+    except (ImportError, ValueError, OSError):
+        return None
 EXE = '.exe' if WINDOWS else ''
 FLATPAK_ID = 'org.openmw.OpenMW'
 HOME = os.path.expanduser('~')

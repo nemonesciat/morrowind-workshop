@@ -91,8 +91,17 @@ class PluginFile:
 
     def __init__(self, path):
         self.path = path
-        self._f = open(path, 'rb')
-        self.mm = mmap.mmap(self._f.fileno(), 0, access=mmap.ACCESS_READ)
+        # (the file closed as soon as it's mapped: the mapping keeps its own hold on it. Kept open as well, every plugin
+        # held two open files, and a tester's 872 plugins on Linux ran out of them, "Too many open files", 2026-12-01)
+        with open(path, 'rb') as f:
+            self.mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            self._head()
+        except Exception:
+            self.mm.close()
+            raise
+
+    def _head(self):
         self.header = {'author': '', 'description': '', 'masters': [], 'version': 0.0}
         tag = self.mm[0:4]
         if tag != b'TES3':
@@ -122,7 +131,6 @@ class PluginFile:
     def close(self):
         try:
             self.mm.close()
-            self._f.close()
         except Exception:
             pass
 

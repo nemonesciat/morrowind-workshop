@@ -326,10 +326,18 @@ class Database:
                 print('Tamriel Data effects script:', e)
             self.state = 'ready'
         except Exception as e:
-            import traceback
-            traceback.print_exc()
+            # (the page told first: printing the trace can fail for the same reason the load did, and the page then
+            # waited at its last step for ever, a tester's "freezes around 66%" with too many files open, 2026-12-01)
             self.error = '%s: %s' % (type(e).__name__, e)
+            if isinstance(e, OSError) and getattr(e, 'errno', None) == 24:
+                self.error += (' (the system ran out of open files: a very big load order. Restarting the Workshop lets it '
+                               'raise its own limit; or switch some plugins off on the Load order page.)')
             self.state = 'error'
+            try:
+                import traceback
+                traceback.print_exc()
+            except Exception:
+                print('Loading failed:', self.error)
 
     def _find_file(self, name):
         import osplat

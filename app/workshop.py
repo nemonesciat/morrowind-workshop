@@ -4093,6 +4093,10 @@ def quit_soon(discard=False):
 
 def main():
     global SERVER
+    import osplat
+    lim = osplat.raise_open_files()
+    if lim and lim[0] != lim[1]:
+        print('Open files allowed: %s (was %s), for a big load order' % (lim[1], lim[0]))
     port = free_port()
     # (a page loads some sixty files at once; the standard queue of five waiting connections refused the rest while the
     # Workshop was busy, and the page came up without its panels: "REG is not defined", 2026-11-02)
