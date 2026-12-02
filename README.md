@@ -259,7 +259,7 @@ once, run in a separate process, and are cached.
     Dungeon card;
     `comfort.js` the status bar, right-click menus, Ctrl+K palette and shortcuts; `qol.js` the modder
     comforts; `setups.js` Play as and test setups; `pathedit.js` path grids by hand; `theme.js` the
-    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map; `helpmode.js` What's this? (the ? at the top: long cards on every control, and on things in the 3D view and the map). `findtext.js`, `worldtest.js` and `textio.js` are Find text, the World tests and Records as text. `events.js` is the Events page; `shelf.js` the shelf along the bottom of the World map's view.
+    themes, including your own; `uiscale.js` the Size of everything (loaded first); `conflicts.js` the conflicts in the Health check; `cellist.js` the Cells list on the World map; `helpmode.js` What's this? (the ? at the top: long cards on every control, and on things in the 3D view and the map). `findtext.js`, `worldtest.js` and `textio.js` are Find text, the World tests and Records as text. `events.js` is the Events page; `shelf.js` the shelf along the bottom of the World map's view; `stepfields.js` the ▲▼ arrows on the Selected panel's numbers.
 - **`tests/`**: checks that click through the Workshop and check its server, on a Workshop of their own
   (`python tests/run.py`; see [`tests/README.md`](tests/README.md)).
 - **`packaging/`**: everything that turns `app/` into the Windows installer.

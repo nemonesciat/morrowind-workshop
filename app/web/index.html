@@ -4043,6 +4043,7 @@ function renderWside_(){
   bindWside();
   if (i.interior) renderPlaceSettings(i); else { regViewBind(i); if (typeof lmViewBind === 'function') lmViewBind(i); extCellSettings(i); }
   if (typeof refPropsRender === 'function') refPropsRender();
+  if (typeof sfAttach === 'function') sfAttach();          // (▲▼ in the Selected panel's number boxes; stepfields.js)
   if (sel) dressProbe(W.sel.cell, sel);
   disposeViews('sel');
   for (const p of ['place', 'sel', 'objs', 'view', 'sky', 'land']) if (PNL.isShown('world', p)) v3ThumbScan(body(p));
@@ -5956,6 +5957,7 @@ poll();
 <script src="/web/textio.js"></script>
 <script src="/web/events.js"></script>
 <script src="/web/shelf.js"></script>
+<script src="/web/stepfields.js"></script>
 <script src="/web/help.js"></script>
 <script src="/web/demo.js"></script>
 <script src="/web/navmenu.js"></script>

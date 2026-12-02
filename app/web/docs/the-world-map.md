@@ -112,6 +112,13 @@ group anywhere later.
 
 ## Placing new things
 
+- **Land on surfaces** (in Snap): after a move, a thing comes to rest on what's below it. With several things, a
+  group, a paste or a prefab, **each piece lands on what's under itself**, so a handful of rocks moved across a slope
+  all sit on it; a thing resting on another of them comes down with it. **Lean with the ground** also tilts each one
+  with the slope (up to 35°).
+- The **Selected** panel's numbers have **▲▼** arrows: a step at a time (Shift ten, Ctrl a tenth), holding repeats,
+  and ↑ ↓ in the box do the same. The thing moves as you click, and a run of clicks is one Undo.
+
 - **The shelf** (View › Shelf, or **⇲ Shelf** beside For this place): a wide strip along the bottom of the map and the
   3D view. **For this place** shows what places like this one hold, by purpose; **Everything** shows every kind of
   thing in the game as tabs (or all kinds at once), the most used first, with a search; **Pieces** a style's building

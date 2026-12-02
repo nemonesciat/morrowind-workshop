@@ -417,6 +417,12 @@ HM_CARDS.push(
   ['[data-mmn]', {t: 'Merge this one', c: 'Choice', b: 'Tick to merge this plugin into your mod.'}],
   ['#mm-go', {t: 'Merge the ticked', c: 'Button', b: 'Merges each ticked plugin into this mod, one after another, a backup kept first.'}],
   ['#mm-x', {t: 'Cancel', c: 'Window', b: 'Closes it; nothing is merged.'}],
+  // landing, leaning, the arrows, Not on each other (2026-12-02)
+  ['#v3rest', {t: 'Land on surfaces', c: 'Snap', b: 'After a move, it comes to rest on what\'s below. Several things, a group, a paste or a prefab: each piece onto what\'s under itself, and one resting on another rides down with it.'}],
+  ['#v3tools [data-v3="lean"]', {t: 'Lean with the ground', c: 'Snap', b: 'Landing on the ground, each tilts with the slope, up to 35°; on steeper ground it stays upright. On a table or a floor, upright as before. Turning it on turns Land on too.'}],
+  ['#v3lean', {t: 'Lean with the ground', c: 'Snap', b: 'Landing on the ground, each tilts with the slope, up to 35°; on steeper ground it stays upright. On a table or a floor, upright as before. Ticking it turns Land on surfaces on.'}],
+  ['[data-sfstep]', {t: 'Step', c: 'Field', b: 'One step up or down: a unit, a degree, 0.01 of size. *Shift*: ten. *Ctrl*: a tenth. Hold to repeat; ↑ and ↓ in the box do the same. It moves as you click; a run of clicks is one Undo.'}],
+  ['#v3lapart', {t: 'Not on each other', c: 'Scatter', b: 'Each new thing kept clear of what stands there and of the rest of the stroke, by their real sizes: no fern inside a rock, no tree on a tree.'}],
   // the shelf (shelf.js)
   ['[data-shelfopen]', {t: 'Shelf', c: 'Button', b: 'Opens these as a wide strip along the bottom of the view: bigger pictures, and every other kind of thing too.'}],
   ['[data-shmode="place"]', {t: 'For this place', c: 'Shelf', b: 'What places like this one hold, by purpose: the Place panel\'s palette, bigger.'}],
@@ -483,8 +489,9 @@ function hmCss(){
   .hmcard kbd{font:11px var(--mono);color:var(--text);background:var(--deep);border:1px solid var(--line2);border-radius:4px;padding:0 5px}
   .hmcard .hm-row{display:flex;gap:8px}.hmcard .hm-row span:first-child{color:var(--faint);min-width:72px}
   .hmcard .hm-own{color:var(--muted)}
-  #hmbtn.on{color:var(--gold2);background:color-mix(in srgb,var(--gold) 24%,transparent);border-color:var(--gold)}
-  body.hm-on button, body.hm-on input, body.hm-on select, body.hm-on label{cursor:help}`;
+  #hmbtn.on{color:var(--gold2);background:color-mix(in srgb,var(--gold) 24%,transparent);border-color:var(--gold)}`;
+  // (no "help" pointer while it's on: the big question mark beside the arrow covered the cards' own text, the user,
+  // 2026-12-02)
   document.head.appendChild(c);
 }
 

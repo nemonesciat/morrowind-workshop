@@ -94,6 +94,12 @@ def judge_load_order(r):
     return bad + ['page error: ' + e for e in r.get('errors', [])]
 
 
+def judge_landing(r):
+    if not isinstance(r, dict): return ['no result: %r' % (r,)]
+    bad = [k for k in ('found', 'eachLanded', 'notTogether', 'leanOK', 'groupItems', 'groupDropped', 'arrows', 'stepped', 'oneUndo', 'undone', 'apart', 'noHelpCursor') if r.get(k) is not True]
+    return bad + ['page error: ' + e for e in r.get('errors', [])] + (['gaps %r tilts %r apart %r/%r' % (r.get('gaps'), r.get('tilts'), r.get('apartOn'), r.get('apartOff'))] if bad else [])
+
+
 def judge_shelf(r):
     if not isinstance(r, dict): return ['no result: %r' % (r,)]
     bad = [k for k in ('button', 'opened', 'placeTiles', 'lights', 'searched', 'brush', 'fits', 'pieces', 'prefabs', 'library', 'placeSearch', 'recent', 'noFindGaps', 'twoSides', 'closed') if r.get(k) is not True]
@@ -200,6 +206,7 @@ def page_tests(widths, mod):
             ('Load order tools', 'load_order.js', INSIDE, widths[:1], judge_load_order),
             ('Getting about in 3D', 'navigation.js', OUTSIDE, widths[:1], judge_navigation),
             ('The shelf', 'shelf.js', INSIDE, widths[:1], judge_shelf),
+            ('Landing and the arrows', 'landing.js', OUTSIDE, widths[:1], judge_landing),
             ("What's this?", 'help_mode.js', OUTSIDE, widths[:1], judge_help),
             ('Classic mouse, a mod open', 'classic_mouse.js', INSIDE, widths[:1], judge_classic(False)),
             ('File › Close', 'file_close.js', INSIDE, widths[:1], judge_close)]

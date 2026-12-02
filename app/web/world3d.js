@@ -6,7 +6,8 @@
 const V3 = {on: false, ready: null, scene: null, objs: new Map(), models: {}, asked: new Set(), lands: {},
             mats: {}, origin: [0, 0, 0], yaw: 0, pitch: -0.4, pos: null, keys: {}, mode: 'translate',
             grid: 0, angle: 15, pieces: true, tilt: false, queued: false, homeFor: null,
-            rest: (() => { try { return localStorage.getItem('ws-rest') === '1'; } catch (e){ return false; } })()};
+            rest: (() => { try { return localStorage.getItem('ws-rest') === '1'; } catch (e){ return false; } })(),
+            lean: (() => { try { return localStorage.getItem('ws-lean') === '1'; } catch (e){ return false; } })()};
 
 // what the 3D view shows (the View menu), remembered between sessions
 V3.view = {grid: false, cells: true, wire: false, ground: true, water: true};
@@ -931,6 +932,10 @@ function v3GhostMove(e){
   // (placing one thing: the stamp's tilt and size, and the ground's slope with Lean; stamp.js)
   const ST = W.mode === 'place' && typeof stampNow === 'function' ? stampNow(h) : null;
   G.rx = ST ? ST.rx : 0; G.ry = ST ? ST.ry : 0; G.s = ST ? ST.s : 1;
+  // (Lean with the ground, as for moves: on the ground, not on a table; the stamp's own Lean already did it)
+  if (W.mode === 'place' && V3.lean && !(typeof STAMP !== 'undefined' && STAMP.lean) && h.key == null && !h.obj){
+    const L = v3LeanOf(h.normal); if (L){ G.rx += L[0]; G.ry += L[1]; }
+  }
   G.g.rotation.set(-G.rx, -G.ry, -G.yaw, 'XYZ');
   G.g.scale.setScalar(G.s);
   G.g.position.z = h.point.z - G.minZ * G.s;
@@ -1218,10 +1223,12 @@ function v3StrokeStart(e){
   if (V3.land.tool === 'scatter'){
     // what already stands around counts as taken
     const near = [];
-    for (const c of Object.values(W.cells)) for (const r of c.refs || []) if (Math.hypot(r.p[0] - at[0], r.p[1] - at[1]) < 6000 && !r.arch) near.push([r.p[0], r.p[1]]);
+    // (with the footprint's half-width, for Not on each other: what the bounds say, at its scale)
+    const half = r => r.b ? Math.max(8, Math.min(600, Math.max(r.b[3] - r.b[0], r.b[4] - r.b[1]) * (r.s || 1) / 2)) : 30;
+    for (const c of Object.values(W.cells)) for (const r of c.refs || []) if (Math.hypot(r.p[0] - at[0], r.p[1] - at[1]) < 6000 && !r.arch) near.push([r.p[0], r.p[1], half(r)]);
     // (the Grass set, or one of your own brushes ticked "Paint as grass": PIN2, 2026-11-01)
     const grass = V3.land.scatSet === 'grass' ? V3.land.scatGrass !== false : !!(V3.land.scatGrassMine || {})[V3.land.scatSet];
-    if (grass) for (const lst of Object.values(V3.grassData || {})) for (const g of lst) if (Math.hypot(g[1] - at[0], g[2] - at[1]) < 6000) near.push([g[1], g[2]]);
+    if (grass) for (const lst of Object.values(V3.grassData || {})) for (const g of lst) if (Math.hypot(g[1] - at[0], g[2] - at[1]) < 6000) near.push([g[1], g[2], 20]);
     // (Remove, or Ctrl with Paint, clears what the brush placed; Ctrl with Remove paints)
     const erase = !!e.ctrlKey !== !!V3.land.scatErase;
     arm.first.ctrl = erase;
@@ -1824,7 +1831,8 @@ async function v3ScatterPanel(){
     <div class="v3lrow" style="flex-wrap:wrap">${S_.sets.filter(s => !s.mine).map(s => `<button class="btn sm ${s.key === B.scatSet ? 'primary' : ''}" data-ss="${s.key}" title="What grows in this region">${esc(s.label)}</button>`).join('')}
       ${v3OwnBrushesHtml(S_, B)}
       <button class="btn sm" id="v3lnewbr" title="A brush of your own: any objects, from mods too. Rename or delete one under its ★ button">+ New brush</button></div>
-    <label class="v3lrow" title="How thickly things grow: 5 as the game has this kind, 10 about three times as thick, 1 under half">Thickness <input type="range" id="v3lthick" min="1" max="10" value="${B.scatThick}"><span>${B.scatThick}</span></label>` +
+    <label class="v3lrow" title="How thickly things grow: 5 as the game has this kind, 10 about three times as thick, 1 under half">Thickness <input type="range" id="v3lthick" min="1" max="10" value="${B.scatThick}"><span>${B.scatThick}</span></label>
+    <label class="v3lrow" title="Each new thing kept clear of what stands there and of the rest of the stroke, by their real sizes: no fern inside a rock, no tree on a tree"><input type="checkbox" id="v3lapart" ${B.scatApart ? 'checked' : ''}> Not on each other</label>` +
     (set.mine ? '' : `<div class="faint" style="margin:4px 0;display:flex;gap:4px;align-items:center"><span style="flex:1">From <select id="v3lscreg" class="inp" style="max-width:150px" title="Whose land the brush learns from: this cell's region, or another's">${v3ScatRegionOpts(S_)}</select>, used most first. Click to leave one out:</span>${brViewSel()}</div>` +
     (BR.view === 'grid'
       ? `<div class="br-grid">${set.items.map(it => `<label class="br-tile ${B.scatOff[it.id.toLowerCase()] ? 'off' : ''}" title="${esc(it.name || it.id)} (${esc(it.id)}), used ${it.n} times nearby"><input type="checkbox" hidden data-si="${esc(it.id)}" ${B.scatOff[it.id.toLowerCase()] ? '' : 'checked'}>${thumbImg(it.id, '', 96)}<span>${esc(it.name || it.id)}</span></label>`).join('')}</div>`
@@ -1872,6 +1880,7 @@ async function v3ScatterPanel(){
     B.scatRegion = rg.value; B.scatOff = {}; V3.scatSets = null; v3LandSave(); v3ScatterPanel(); };
   box.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { B.scatErase = b.dataset.se === '1'; v3LandSave(); v3ScatterPanel(); });
   $('#v3lthick').oninput = e => { B.scatThick = +e.target.value; e.target.nextElementSibling.textContent = B.scatThick; v3LandSave(); };
+  $('#v3lapart').onchange = e => { B.scatApart = e.target.checked; v3LandSave(); };
   box.querySelectorAll('[data-si]').forEach(c => c.onchange = () => { const k = c.dataset.si.toLowerCase(); if (c.checked) delete B.scatOff[k]; else B.scatOff[k] = 1; v3LandSave(); const l = c.parentElement; if (l.classList.contains('br-tile')) l.classList.toggle('off', !c.checked); else l.classList.toggle('on', c.checked); });
   putBack();
 }
@@ -1969,6 +1978,20 @@ function v3ScatterDab(at, erase){
     }
     return false;
   };
+  // Not on each other: the footprints kept apart, by their sizes (a grid of 256: anything within reach looked at)
+  const AG = 256, apart = !!B.scatApart;
+  if (apart && !S_.agrid){
+    S_.agrid = new Map(); S_.amax = 30;
+    for (const p of S_.near){ const k = Math.floor(p[0] / AG) + ',' + Math.floor(p[1] / AG); (S_.agrid.get(k) || S_.agrid.set(k, []).get(k)).push(p); S_.amax = Math.max(S_.amax, p[2] || 30); }
+  }
+  const crowded = (x, y, rad) => {
+    const reach = Math.ceil((rad + S_.amax) / AG), gx = Math.floor(x / AG), gy = Math.floor(y / AG);
+    for (let dx = -reach; dx <= reach; dx++) for (let dy = -reach; dy <= reach; dy++){
+      const l = S_.agrid.get((gx + dx) + ',' + (gy + dy));
+      if (l && l.some(p => Math.hypot(p[0] - x, p[1] - y) < (rad + (p[2] || 30)) * 0.85)) return true;
+    }
+    return false;
+  };
   const total = items.reduce((a, i) => a + i.n, 0);
   // in clusters, with the odd one on its own (Project Tamriel's exterior tutorial: "stagger things, don't
   // space them evenly: a cluster of trees there, one by itself there"); not on top of one another
@@ -1990,12 +2013,15 @@ function v3ScatterDab(at, erase){
     let pick = Math.random() * total, it = items[0];
     for (const i of items){ pick -= i.n; if (pick <= 0){ it = i; break; } }
     const s = it.smin + Math.random() * Math.max(0, it.smax - it.smin);
+    const rad = it.size ? Math.max(8, Math.max(it.size[0] || 0, it.size[1] || 0) * s / 2) : 30;
+    if (apart && crowded(x, y, rad)) continue;
     // leaning as the game leans this model, as often as it does (scatter.py's tilt and tilt_share)
     const lean = it.tilt && Math.random() < (it.tilt_share || 0) ? it.tilt * Math.PI / 180 : 0;
     const rx = lean ? (Math.random() * 2 - 1) * lean : 0, ry = lean ? (Math.random() * 2 - 1) * lean : 0;
     S_.add.push({id: it.id, lib: it.lib, x, y, z: g - it.sink * s - it.zmin * s, rx, ry, rz: Math.random() * Math.PI * 2, s: Math.round(s * 100) / 100});
-    S_.near.push([x, y]);
+    S_.near.push([x, y, rad]);
     const gk = Math.floor(x / cs) + ',' + Math.floor(y / cs); (S_.grid.get(gk) || S_.grid.set(gk, []).get(gk)).push([x, y]);
+    if (apart){ const ak = Math.floor(x / AG) + ',' + Math.floor(y / AG); (S_.agrid.get(ak) || S_.agrid.set(ak, []).get(ak)).push([x, y, rad]); S_.amax = Math.max(S_.amax, rad); }
   }
   v3ScatterShow();
 }
@@ -2556,7 +2582,12 @@ function v3Click(e){
     if (W.groupPlace && W.groupPlace.outside && typeof goPlaceClick === 'function'){ goPlaceClick(); return; }
     const h = G && G.hit ? {world: G.hit} : v3Pick(e, true);
     if (!h || !h.world) return toast('Click on the ground or a floor.');
+    // (Land on surfaces: each piece onto what's under it, leaned with Lean with the ground; the group kept as it was
+    // for the next one, placeGroupAt having taken its pieces as they are now)
+    const P0 = W.groupPlace, plain = P0 && P0.items && !P0.bench && !P0.prefab && !P0.outside;
+    if (V3.rest && plain && G && G.ready) W.groupPlace = Object.assign({}, P0, {items: v3LandItems(P0.items)});
     placeGroupAt(h.world[0], h.world[1], h.world[2]);
+    if (V3.rest && plain && W.groupPlace && W.groupPlace !== P0) W.groupPlace = P0;
     return;
   }
   const h = v3Pick(e, false);
@@ -3188,6 +3219,8 @@ async function v3DragEnd(){
   if (D.group){
     if (V3.pivot.position.distanceTo(D.start) < 0.05 && V3.pivot.quaternion.angleTo(D.startQ) < 1e-4) return;
     if (!await needProject()){ v3Refresh(); return; }
+    // (Land on surfaces: each comes down onto what's under itself, not the group at one height)
+    if (V3.rest && V3.mode === 'translate' && !D.snapped) v3LandEach(D.members);
     const moves = D.members.map(m => {
       const r = m.o.r, p = r.p.slice(), e = new THREE.Euler().setFromQuaternion(m.o.g.quaternion, 'XYZ');
       p[0] = m.o.g.position.x + V3.origin[0]; p[1] = m.o.g.position.y + V3.origin[1]; p[2] = m.o.g.position.z + V3.origin[2];
@@ -3210,8 +3243,89 @@ async function v3DragEnd(){
       Math.abs(g.rotation.x - D.startRot.x) < 1e-4 && Math.abs(g.rotation.y - D.startRot.y) < 1e-4) return;
   // "Land on surfaces": moved over a table, a shelf or the floor, it comes to rest on top of it
   // (a piece snapped to one of the game's joins stands at that join's height: not dropped onto what is below)
-  if (V3.rest && V3.mode === 'translate' && !D.snapped){ const dz = v3RestDz(D.o, D.key, true); if (dz != null) g.position.z += dz; }
+  if (V3.rest && V3.mode === 'translate' && !D.snapped){
+    const hit = v3RestHit(g, new Set([D.key, ...[...W.multi.values()].map(m => m.cell + '|' + m.k)]));
+    if (hit && Math.abs(hit.dz) < 4000){ g.position.z += hit.dz; v3LeanSet(g, hit); }
+  }
   await v3Commit(D.o, g);
+}
+
+// Lean with the ground: the tilt (rx, ry, as the game turns things: x, then y, then z) that stands a thing's up along
+// the ground's; null where the ground is steeper than V3_LEAN_MAX (it stays upright there), as stamp.js leans
+const V3_LEAN_MAX = 35;
+function v3LeanOf(n){
+  if (!n || n.z < Math.cos(V3_LEAN_MAX * Math.PI / 180)) return null;
+  return [-Math.atan2(-n.y, n.z), -Math.asin(Math.max(-1, Math.min(1, n.x)))];
+}
+// what one thing lands on, from its top down, leaving out the keys in skip: {dz, ground, normal} or null
+function v3RestHit(g, skip){
+  const T = THREE;
+  g.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(g), c = box.getCenter(new T.Vector3());
+  V3.ray.set(new T.Vector3(c.x, c.y, box.max.z + 2), new T.Vector3(0, 0, -1));
+  const hits = V3.ray.intersectObjects([V3.root, V3.ground], true).filter(h => {
+    let x = h.object; while (x && !x.userData.ref && !x.userData.ground) x = x.parent;
+    return x && !(x.userData.ref && skip.has(x.userData.ref));
+  });
+  if (!hits.length) return null;
+  const h = hits[0];
+  let x = h.object; while (x && !x.userData.ref && !x.userData.ground) x = x.parent;
+  const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+  return {dz: h.point.z - box.min.z, ground: !!(x && x.userData.ground), normal: n};
+}
+// a thing's tilt set to the ground's (its turn kept), where Lean with the ground is on and it landed on the ground
+function v3LeanSet(g, hit){
+  if (!V3.lean || !hit || !hit.ground) return;
+  const L = v3LeanOf(hit.normal); if (!L) return;
+  const e = new THREE.Euler().setFromQuaternion(g.quaternion, 'XYZ');
+  g.rotation.set(-L[0], -L[1], e.z, 'XYZ');
+  g.updateMatrixWorld(true);
+  // (tilted, its bottom moved: set down again onto the same spot)
+  const again = v3RestHit(g, new Set([g.userData && g.userData.ref].filter(Boolean)));
+  if (again && Math.abs(again.dz) < 200) g.position.z += again.dz;
+}
+// several things, each landed on its own: the lowest first, so one resting on another of them comes down onto it
+function v3LandEach(members){
+  const T = THREE, keys = members.map(m => m.o.ck + '|' + m.o.r.k);
+  const order = members.map((m, i) => ({m, i, z: new T.Box3().setFromObject(m.o.g).min.z})).sort((a, b) => a.z - b.z);
+  const done = new Set();
+  for (const {m, i} of order){
+    const skip = new Set(keys.filter((k, j) => j === i || !done.has(j)));
+    const hit = v3RestHit(m.o.g, skip);
+    if (hit && Math.abs(hit.dz) < 4000){ m.o.g.position.z += hit.dz; v3LeanSet(m.o.g, hit); }
+    m.o.g.updateMatrixWorld(true);
+    done.add(i);
+  }
+}
+// a group about to be placed from its see-through copy (paste, prefab): each piece's own drop (and tilt) onto what's
+// under it, as offsets for groups.place; pieces resting on another piece of it go down with that one
+function v3LandItems(items){
+  const G = V3.ghost; if (!G || !G.ready || !G.g.children.length || G.g.children.length !== items.length) return items;
+  const T = THREE;
+  G.g.updateMatrixWorld(true);
+  const parts = G.g.children.map((p, i) => ({i, p, box: new T.Box3().setFromObject(p)}));
+  const low = Math.min(...parts.map(x => x.box.min.z)), out = items.map(it => Object.assign({}, it)), delta = {};
+  parts.sort((a, b) => a.box.min.z - b.box.min.z);
+  for (const x of parts){
+    // (on another piece of the group: rides with it)
+    const under = x.box.min.z > low + 4 && parts.find(y => y !== x && delta[y.i] != null && Math.abs(y.box.max.z - x.box.min.z) < 12 &&
+      y.box.min.x < x.box.max.x && y.box.max.x > x.box.min.x && y.box.min.y < x.box.max.y && y.box.max.y > x.box.min.y);
+    if (under){ delta[x.i] = delta[under.i]; out[x.i].dz = (out[x.i].dz || 0) + delta[x.i]; continue; }
+    const c = x.box.getCenter(new T.Vector3());
+    V3.ray.set(new T.Vector3(c.x, c.y, x.box.max.z + 2), new T.Vector3(0, 0, -1));
+    const hits = V3.ray.intersectObjects([V3.root, V3.ground], true);
+    if (!hits.length){ delta[x.i] = 0; continue; }
+    const h = hits[0];
+    let o = h.object; while (o && !o.userData.ref && !o.userData.ground) o = o.parent;
+    const d = h.point.z - x.box.min.z;
+    delta[x.i] = Math.abs(d) < 4000 ? d : 0;
+    out[x.i].dz = (out[x.i].dz || 0) + delta[x.i];
+    if (V3.lean && o && o.userData.ground){
+      const L = v3LeanOf(h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null);
+      if (L){ out[x.i].rx = L[0]; out[x.i].ry = L[1]; }
+    }
+  }
+  return out;
 }
 
 // how far down (or up) an object must go to sit on what's below it; from its top (after a move,
@@ -3267,11 +3381,13 @@ function v3Tools(){
         <label title="Move in steps">Move in steps of <select id="v3grid">${opt([0, 8, 16, 32, 64, 128, 256], V3.grid, v => v ? v : 'off')}</select></label>
         <label title="Turn in steps">Turn in steps of <select id="v3angle">${opt([0, 5, 15, 45, 90], V3.angle, v => v ? v + '°' : 'off')}</select></label>
         <label title="Line up with nearby walls, floors and pieces"><input type="checkbox" id="v3pieces" ${V3.pieces ? 'checked' : ''}> Snap to pieces</label>
-        <label title="After a move, rest it on what's below"><input type="checkbox" id="v3rest" ${V3.rest ? 'checked' : ''}> Land on surfaces</label></div></span>
+        <label title="After a move, rest it on what's below; several things or a group, each on what's under it"><input type="checkbox" id="v3rest" ${V3.rest ? 'checked' : ''}> Land on surfaces</label>
+        <label title="Landing on the ground, tilt it with the slope (up to ${V3_LEAN_MAX}°; steeper ground, it stays upright)"><input type="checkbox" id="v3lean" ${V3.lean ? 'checked' : ''}> Lean with the ground</label></div></span>
     <span class="v3q v3dock" title="Move in steps of (0: freely)">${typeof wsIcon === 'function' ? wsIcon('grid') : ''}<select data-q="grid">${opt([0, 8, 16, 32, 64, 128, 256], V3.grid, v => v ? v : 'off')}</select></span>
     <span class="v3q v3dock" title="Turn in steps of">${typeof wsIcon === 'function' ? wsIcon('angle') : ''}<select data-q="angle">${opt([0, 5, 15, 45, 90], V3.angle, v => v ? v + '°' : 'off')}</select></span>
     <button class="btn sm v3dock ${V3.pieces ? 'primary' : ''}" data-v3="pieces" title="Snap to pieces: line up with nearby walls, floors and pieces">${I('pieces', 'Pieces')}</button>
-    <button class="btn sm v3dock ${V3.rest ? 'primary' : ''}" data-v3="rest" title="Land on surfaces: after a move, rest it on what's below">${I('land', 'Land')}</button>
+    <button class="btn sm v3dock ${V3.rest ? 'primary' : ''}" data-v3="rest" title="Land on surfaces: after a move, rest it on what's below; several things or a group, each on what's under it">${I('land', 'Land')}</button>
+    <button class="btn sm v3dock ${V3.lean ? 'primary' : ''}" data-v3="lean" title="Lean with the ground: landing on the ground, tilt it with the slope (up to ${V3_LEAN_MAX}°)">${I('tilt', 'Lean')}</button>
     <button class="btn sm" data-v3="floor" title="Set it down on what's below (End)">${I('drop', 'Drop down')}</button>
     <button class="btn sm ${typeof PH !== 'undefined' && PH.on ? 'primary' : ''}" data-v3="physics" title="Let loose things fall and be pushed; keep the result or put them back">${I('magnet', 'Physics')}</button></div>
     <div class="v3grp" data-grp="look">${grip}
@@ -3349,7 +3465,8 @@ function v3Tools(){
     else if (a === 'lock') lockToggle();
     else if (a === 'camsnap') v3ViewSnap(b.dataset.k);
     else if (a === 'pieces'){ V3.pieces = !V3.pieces; v3Tools(); }
-    else if (a === 'rest'){ V3.rest = !V3.rest; try { localStorage.setItem('ws-rest', V3.rest ? '1' : '0'); } catch (x) {} v3Tools(); }
+    else if (a === 'rest'){ V3.rest = !V3.rest; if (!V3.rest) V3.lean = false; try { localStorage.setItem('ws-rest', V3.rest ? '1' : '0'); localStorage.setItem('ws-lean', V3.lean ? '1' : '0'); } catch (x) {} v3Tools(); }
+    else if (a === 'lean'){ V3.lean = !V3.lean; if (V3.lean) V3.rest = true; try { localStorage.setItem('ws-lean', V3.lean ? '1' : '0'); localStorage.setItem('ws-rest', V3.rest ? '1' : '0'); } catch (x) {} v3Tools(); }
     else if (a === 'snapmenu'){ V3.snapOpen = !V3.snapOpen; V3.viewOpen = false; V3.pivotOpen = false; v3Tools(); }
     else if (a === 'gridsel') v3GridToSel(false);
     else if (a === 'gridturn') v3GridToSel(true);
@@ -3377,7 +3494,9 @@ function v3Tools(){
   $('#v3angle').onchange = e => { V3.angle = +e.target.value; v3ApplyMode(); v3Tools(); };
   $('#v3pieces').onchange = e => { V3.pieces = e.target.checked; };
   t.querySelectorAll('[data-v3l]').forEach(c => c.onchange = () => { V3.lightMode = c.checked ? 'game' : 'bright'; try { localStorage.setItem('ws-light', V3.lightMode); } catch (x) {} v3ApplyLighting(); v3Tools(); });
-  $('#v3rest').onchange = e => { V3.rest = e.target.checked; try { localStorage.setItem('ws-rest', V3.rest ? '1' : '0'); } catch (x) {} };
+  $('#v3rest').onchange = e => { V3.rest = e.target.checked; try { localStorage.setItem('ws-rest', V3.rest ? '1' : '0'); } catch (x) {} if (!V3.rest && V3.lean){ V3.lean = false; try { localStorage.setItem('ws-lean', '0'); } catch (x) {} } v3Tools(); };
+  // (leaning needs landing: ticking it turns Land on surfaces on too)
+  $('#v3lean').onchange = e => { V3.lean = e.target.checked; if (V3.lean) V3.rest = true; try { localStorage.setItem('ws-lean', V3.lean ? '1' : '0'); localStorage.setItem('ws-rest', V3.rest ? '1' : '0'); } catch (x) {} v3Tools(); };
 }
 
 // ----- the View menu: grid, cell borders, wireframe, ground, water and sky (the sky is the render loop's: off, the plain colour)
